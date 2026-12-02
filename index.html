@@ -797,7 +797,7 @@ function viewPlan(){
   m.appendChild(section("Daily routine, about 2 hours 20", null, h("div", {class:"card pad"}, sc)));
   var ul = h("ul", {class:"rules"});
   ["Speak every line aloud. Silent reading does not build conversation speed.","Shadowing means playing a line and repeating it a beat behind the speaker, matching rhythm and melody.","Use polite です/ます form only. It is correct with everyone you will meet.","Review before you add. Yesterday's cards come first every morning.","When you blank, use a filler (えっと…) and a repair phrase from day 1 instead of switching to English.","Sleep. Vocabulary sticks overnight, so seven full nights beat late cramming."].forEach(function(t){ ul.appendChild(h("li", {text:t})); });
-  m.appendChild(section("Mastery", null, h("div", {class:"card pad"}, h("p", {text:"Every word, phrase, drill sentence, sign and kana word is tracked. Learn new items in short lessons, then answer timed reviews until each one reaches Guru."}), h("div", {style:"margin-top:12px"}, h("a", {class:"btn", href:"#mastery", style:"display:inline-grid;place-items:center;text-decoration:none", text:"Open Mastery"})))));
+  m.appendChild(section("Mastery", null, h("div", {class:"card pad"}, h("p", {text:"Every word, phrase, drill sentence, sign, kana word and single kana is tracked. Learn new items in short lessons, then answer timed reviews until each one reaches Guru."}), h("div", {style:"margin-top:12px"}, h("a", {class:"btn", href:"#mastery", style:"display:inline-grid;place-items:center;text-decoration:none", text:"Open Mastery"})))));
   m.appendChild(section("Rules that matter", null, h("div", {class:"card pad"}, ul)));
   m.appendChild(section("Audio", null, h("p", {class:"note", text: synth ? "Speaker buttons use your phone's built-in Japanese voice. If you hear nothing, check that the phone is not on silent. On some phones a Japanese voice needs to be installed in the text-to-speech settings." : "This device does not offer a speech voice here, so the speaker buttons are hidden. Everything else works, and Claude's role-play replies can be read aloud in the app."})));
   return m;
@@ -838,18 +838,41 @@ function normRoma(s){
   return s.replace(/tch/g,"cch").replace(/shi/g,"si").replace(/chi/g,"ti").replace(/tsu/g,"tu").replace(/fu/g,"hu").replace(/ji/g,"zi")
     .replace(/sh/g,"sy").replace(/ch/g,"ty").replace(/jy/g,"zy").replace(/j/g,"zy").replace(/ct/g,"tt").replace(/ou/g,"oo").replace(/nn/g,"n").replace(/m(?=[bp])/g,"n");
 }
+var KCHARS = (function(){
+  var out = [], base = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ".split("");
+  "きしちにひみりぎじびぴ".split("").forEach(function(k){ ["ゃ","ゅ","ょ"].forEach(function(y){ base.push(k + y); }); });
+  var special = {"を":["wo",["wo","o"]], "ぢ":["ji",["ji","di","dji"]], "づ":["zu",["zu","du","dzu"]]};
+  [0, 0x60].forEach(function(shift){
+    base.forEach(function(hk){
+      var ch = hk.replace(/[ぁ-ゖ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) + shift); }), sp = special[hk], r = sp ? sp[0] : RMAP[hk];
+      out.push({ch:ch, roma:r, alts: sp ? sp[1] : [r], kata:!!shift});
+    });
+  });
+  return out;
+})();
 var kq = {mode: null, queue: [], cur: null, right: 0, total: 0, streak: 0, answered: false};
-function kanaPool(mode){ return (mode === "hira" ? KANA_H : mode === "kata" ? KANA_K : KANA_H.concat(KANA_K)).slice().sort(function(){ return Math.random() - 0.5; }); }
+function kanaPool(mode){
+  var pool;
+  if (prefs.kanaWhat === "chars") pool = KCHARS.filter(function(c){ return mode === "both" || (mode === "kata") === c.kata; }).map(function(c){ return [c.ch, c.kata ? "katakana" : "hiragana", c.roma, c.alts]; });
+  else pool = mode === "hira" ? KANA_H : mode === "kata" ? KANA_K : KANA_H.concat(KANA_K);
+  return pool.slice().sort(function(){ return Math.random() - 0.5; });
+}
 function viewKana(){
   var m = document.createDocumentFragment();
   if (!kq.mode){ kq.mode = prefs.kanaMode || "both"; kq.queue = kanaPool(kq.mode); }
   m.appendChild(h("div", {class:"hero"}, h("div", {class:"stamp", lang:"ja", "aria-hidden":"true", text:"あ"}),
-    h("div", null, h("h1", {text:"Kana reading practice"}), h("div", {class:"goal", text:"Read the word and type it in romaji. " + KANA_H.length + " hiragana and " + KANA_K.length + " katakana words, mostly from this course."}))));
+    h("div", null, h("h1", {text:"Kana reading practice"}), h("div", {class:"goal", text:"Read the kana and type it in romaji. Practise whole words (" + (KANA_H.length + KANA_K.length) + " of them) or single kana (" + KCHARS.length + ", including the marked and combined sounds)."}))));
   var modes = h("div", {class:"tools"}), box = h("div", {class:"card pad kq"}), score = h("p", {class:"note"});
   [["hira","Hiragana"],["kata","Katakana"],["both","Both"]].forEach(function(o){
     var b = h("button", {class:"tog", type:"button", "aria-pressed": kq.mode === o[0] ? "true" : "false", text:o[1]});
     b.addEventListener("click", function(){ kq.mode = o[0]; prefs.kanaMode = o[0]; save("jp7:prefs", prefs); kq.queue = kanaPool(kq.mode); kq.cur = null; route(); });
     modes.appendChild(b);
+  });
+  var what = h("div", {class:"tools"});
+  [["words","Words"],["chars","Single kana"]].forEach(function(o){
+    var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.kanaWhat || "words") === o[0] ? "true" : "false", text:o[1]});
+    b.addEventListener("click", function(){ prefs.kanaWhat = o[0]; save("jp7:prefs", prefs); kq.queue = kanaPool(kq.mode); kq.cur = null; route(true); });
+    what.appendChild(b);
   });
   function setScore(){ score.textContent = kq.total ? kq.right + " of " + kq.total + " correct. Streak: " + kq.streak + ". Best streak: " + (prefs.kanaBest || 0) + "." : "Best streak: " + (prefs.kanaBest || 0) + "."; }
   function draw(focus){
@@ -862,12 +885,12 @@ function viewKana(){
       var form = h("form", {class:"kq-form"}, inp, h("button", {class:"btn", type:"submit", text:"Check"}));
       var skip = h("button", {class:"btn small ghost", type:"button", text:"Show answer"});
       function answer(ok){
-        kq.answered = true; kq.ok = ok; kq.typed = inp.value; kq.total++;
+        kq.answered = true; kq.ok = ok; kq.typed = inp.value; kq.total++; kq.prevStreak = kq.streak;
         if (ok){ kq.right++; kq.streak++; if (kq.streak > (prefs.kanaBest || 0)){ prefs.kanaBest = kq.streak; save("jp7:prefs", prefs); } }
         else { kq.streak = 0; kq.queue.splice(Math.min(4, kq.queue.length), 0, w); }
         setScore(); draw(true);
       }
-      form.addEventListener("submit", function(e){ e.preventDefault(); if (!inp.value.trim()) return; answer(normRoma(inp.value) === normRoma(expect)); });
+      form.addEventListener("submit", function(e){ e.preventDefault(); if (!inp.value.trim()) return; var nv = normRoma(inp.value); answer(w[3] ? w[3].some(function(a){ return normRoma(a) === nv; }) : nv === normRoma(expect)); });
       skip.addEventListener("click", function(){ inp.value = ""; answer(false); });
       box.appendChild(form); box.appendChild(skip);
       if (focus) try { inp.focus(); } catch(e){}
@@ -875,7 +898,12 @@ function viewKana(){
       box.appendChild(h("div", {class:"kq-res " + (kq.ok ? "ok" : "no"), text: kq.ok ? "Correct" : (kq.typed ? "Not quite. You typed “" + kq.typed + "”" : "Here is the answer")}));
       box.appendChild(h("div", {class:"kq-ans"}, sayBtn(w[0]), h("div", null, h("div", {class:"kq-roma", text:expect}), h("div", {class:"en", text:w[1]}))));
       box.appendChild(h("div", {class:"kq-segs", lang:"ja", text: ans.segs.map(function(s){ return s.k + " " + s.r; }).join("  ·  ")}));
-      if (w[2]) box.appendChild(h("p", {class:"note", text:"The final は here is the particle, so it is read wa."}));
+      if (w[2] && !w[3]) box.appendChild(h("p", {class:"note", text:"The final は here is the particle, so it is read wa."}));
+      if (!kq.ok && kq.typed){
+        var fix = h("button", {class:"btn ghost", type:"button", text:"I got it right"});
+        fix.addEventListener("click", function(){ kq.ok = true; kq.right++; kq.streak = (kq.prevStreak || 0) + 1; if (kq.streak > (prefs.kanaBest || 0)){ prefs.kanaBest = kq.streak; save("jp7:prefs", prefs); } var qi = kq.queue.indexOf(w); if (qi >= 0) kq.queue.splice(qi, 1); setScore(); draw(false); });
+        box.appendChild(fix);
+      }
       var next = h("button", {class:"btn", type:"button", text:"Next word"});
       next.addEventListener("click", function(){ kq.cur = null; draw(true); });
       box.appendChild(next);
@@ -883,7 +911,7 @@ function viewKana(){
     }
   }
   setScore(); draw(false);
-  m.appendChild(section("Which kana", null, modes));
+  m.appendChild(section("Which kana", null, what, modes));
   m.appendChild(section("Type the reading", null, box, score));
   m.appendChild(section("What counts as correct", null, h("div", {class:"card pad"}, h("ul", {class:"rules"},
     h("li", {text:"Either spelling style works: shi or si, chi or ti, tsu or tu, fu or hu, ji or zi, sha or sya."}),
@@ -896,12 +924,12 @@ function viewKana(){
 /* ---------- mastery: spaced repetition over every item ---------- */
 var srs = load("jp7:srs", {});
 var ITEMS = [], BYID = {};
-var SECS = DAYS.map(function(d){ return ["d" + d.n, "Day " + d.n]; }).concat([["signs","Signs"],["kana","Kana reading"]]);
+var SECS = DAYS.map(function(d){ return ["d" + d.n, "Day " + d.n]; }).concat([["signs","Signs"],["kana","Kana words"],["hira","Hiragana"],["kata","Katakana"]]);
 var SECNAME = {}; SECS.forEach(function(s){ SECNAME[s[0]] = s[1]; });
 var STAGES = ["Not started","Apprentice 1","Apprentice 2","Apprentice 3","Apprentice 4","Guru 1","Guru 2","Master","Enlightened","Burned"];
 var GROUPS = [["app","Apprentice",1,4],["guru","Guru",5,6],["mas","Master",7,7],["enl","Enlightened",8,8],["burn","Burned",9,9]];
 var INTERVALS = {cram:[0.5,2,8,24,48,96,168,720], long:[4,8,23,47,167,335,719,2879]};
-var TYPE_NAME = {v:"Vocabulary", s:"Sentence", k:"Sign", r:"Kana reading"};
+var TYPE_NAME = {v:"Vocabulary", s:"Sentence", k:"Sign", r:"Kana word", c:"Single kana"};
 var QLABEL = {m:"Choose the meaning", p:"Type it in Japanese (romaji or kana)", r:"Type the reading in romaji"};
 function addItem(o){ if (BYID[o.id]) return; ITEMS.push(o); BYID[o.id] = o; }
 (function buildItems(){
@@ -913,8 +941,9 @@ function addItem(o){ if (BYID[o.id]) return; ITEMS.push(o); BYID[o.id] = o; }
   });
   SIGNS.forEach(function(s){ var p = s.split("|"); addItem({id:"k:" + p[0], type:"k", sec:"signs", front:p[0], kana:p[1], kanji:"", en:p[2], say:p[1], qs:["m","r"]}); });
   KANA_H.concat(KANA_K).forEach(function(w){ addItem({id:"r:" + w[0], type:"r", sec:"kana", front:w[0], kana:w[0], kanji:"", en:w[1], say:w[0], roma:w[2], qs:["r"]}); });
+  KCHARS.forEach(function(c){ addItem({id:"c:" + c.ch, type:"c", sec: c.kata ? "kata" : "hira", front:c.ch, kana:c.ch, kanji:"", en: c.kata ? "katakana" : "hiragana", say:c.ch, roma:c.roma, alts:c.alts, qs:["r"]}); });
 })();
-function active(it){ return !(prefs.noKana && it.type === "r"); }
+function active(it){ return !(prefs.noKana && it.type === "r") && !(prefs.noChars && it.type === "c"); }
 function stageOf(it){ return srs[it.id] ? srs[it.id].s : 0; }
 function dueItems(now){ return ITEMS.filter(function(it){ var e = srs[it.id]; return active(it) && e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
 function lessonItems(sec){ return ITEMS.filter(function(it){ return active(it) && !srs[it.id] && (!sec || it.sec === sec); }); }
@@ -945,8 +974,8 @@ function lev(a, b){
 }
 function gradeTyped(it, q, raw){
   var inp = raw.trim(); if (!inp) return null;
-  var targets = [[1,0],[1,1],[0,0],[0,1]].map(function(v){ return normRoma(romaOf(it.kana, v[0], v[1])); });
-  if (it.roma) targets.push(normRoma(it.roma));
+  var targets = it.alts ? it.alts.map(normRoma) : [[1,0],[1,1],[0,0],[0,1]].map(function(v){ return normRoma(romaOf(it.kana, v[0], v[1])); });
+  if (it.roma && !it.alts) targets.push(normRoma(it.roma));
   var n;
   if (/[぀-ヿ一-鿿]/.test(inp)){
     var strip = function(s){ return s.replace(/[^ぁ-ゖァ-ヺー一-鿿0-9A-Za-z]/g, ""); }, a = strip(inp);
@@ -1132,7 +1161,8 @@ function viewMastery(){
   [["cram","One-week cram"],["long","Long-term"]].forEach(function(o){ var on = (prefs.pace || "cram") === o[0], b = h("button", {class:"tog", type:"button", "aria-pressed": on ? "true" : "false", text:o[1]}); b.addEventListener("click", function(){ prefs.pace = o[0]; save("jp7:prefs", prefs); route(true); }); pace.appendChild(b); });
   var batch = h("div", {class:"tools"});
   [5, 10, 20].forEach(function(n){ var on = (prefs.batch || 5) === n, b = h("button", {class:"tog", type:"button", "aria-pressed": on ? "true" : "false", text:n + " per lesson"}); b.addEventListener("click", function(){ prefs.batch = n; save("jp7:prefs", prefs); route(true); }); batch.appendChild(b); });
-  var kt = h("button", {class:"tog", type:"button", "aria-pressed": prefs.noKana ? "false" : "true", text:"Include kana reading words"}); kt.addEventListener("click", function(){ prefs.noKana = !prefs.noKana; save("jp7:prefs", prefs); route(true); }); batch.appendChild(kt);
+  var kt = h("button", {class:"tog", type:"button", "aria-pressed": prefs.noKana ? "false" : "true", text:"Include kana words"}); kt.addEventListener("click", function(){ prefs.noKana = !prefs.noKana; save("jp7:prefs", prefs); route(true); }); batch.appendChild(kt);
+  var ct = h("button", {class:"tog", type:"button", "aria-pressed": prefs.noChars ? "false" : "true", text:"Include single kana"}); ct.addEventListener("click", function(){ prefs.noChars = !prefs.noChars; save("jp7:prefs", prefs); route(true); }); batch.appendChild(ct);
   m.appendChild(section("Settings", null, pace, h("p", {class:"note", text:"Gaps between reviews: " + INTERVALS[prefs.pace === "long" ? "long" : "cram"].map(fmtGap).join(", ") + ". Changing pace affects reviews from now on."}), batch));
 
   var msg = h("p", {class:"note", text:"Progress also saves in this browser on this device. A backup is a spare copy you can keep or load into another copy of the course."});

@@ -939,7 +939,8 @@ var SECS = DAYS.map(function(d){ return ["d" + d.n, "Day " + d.n]; }).concat([["
 var SECNAME = {}; SECS.forEach(function(s){ SECNAME[s[0]] = s[1]; });
 var STAGES = ["Not started","Apprentice 1","Apprentice 2","Apprentice 3","Apprentice 4","Guru 1","Guru 2","Master","Enlightened","Burned"];
 var GROUPS = [["app","Apprentice",1,4],["guru","Guru",5,6],["mas","Master",7,7],["enl","Enlightened",8,8],["burn","Burned",9,9]];
-var INTERVALS = {cram:[0.5,2,8,24,48,96,168,720], long:[4,8,23,47,167,335,719,2879]};
+var INTERVALS = {fast:[5/60,0.5,2,6,12,24,72,168], cram:[0.5,2,8,24,48,96,168,720], long:[4,8,23,47,167,335,719,2879]};
+function paceKey(){ return INTERVALS[prefs.pace] ? prefs.pace : "fast"; }
 var TYPE_NAME = {v:"Vocabulary", s:"Sentence", k:"Sign", r:"Kana word", c:"Single kana"};
 var QLABEL = {m:"Choose the meaning", p:"Type it in Japanese (romaji or kana)", r:"Type the reading in romaji"};
 function addItem(o){ if (BYID[o.id]) return; ITEMS.push(o); BYID[o.id] = o; }
@@ -957,10 +958,17 @@ function addItem(o){ if (BYID[o.id]) return; ITEMS.push(o); BYID[o.id] = o; }
 function active(it){ return !(prefs.noKana && it.type === "r") && !(prefs.noChars && it.type === "c"); }
 function stageOf(it){ return srs[it.id] ? srs[it.id].s : 0; }
 function dueItems(now){ return ITEMS.filter(function(it){ var e = srs[it.id]; return active(it) && e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
+function aheadItems(filter){ var now = Date.now(); return ITEMS.filter(function(it){ var e = srs[it.id]; return active(it) && e && e.s >= 1 && e.s < 9 && e.due > now && (!filter || filter(it)); }).sort(function(a, b){ return srs[a.id].due - srs[b.id].due; }); }
+function startAhead(filter){ startSession("ahead", aheadItems(filter).slice(0, 20)); }
+function aheadButton(filter){
+  var n = aheadItems(filter).length, b = h("button", {class:"btn ghost", type:"button", text:"Study ahead (" + n + " not due yet)"});
+  if (!n) b.disabled = true; b.addEventListener("click", function(){ startAhead(filter); });
+  return h("div", {style:"display:flex;flex-direction:column;gap:6px"}, b, h("p", {class:"note", text:"Reviews up to 20 learned items early, soonest first. An item at least halfway to its next review counts as a real review. Earlier than that is practice: a correct answer leaves it where it is, and a miss still drops it back."}));
+}
 function lessonItems(sec){ return ITEMS.filter(function(it){ return active(it) && !srs[it.id] && (!sec || it.sec === sec); }); }
 function schedule(it, stage){
   var e = srs[it.id] || (srs[it.id] = {s:0, c:0, w:0});
-  e.u = Date.now(); e.s = stage; e.due = stage >= 9 ? 0 : Date.now() + INTERVALS[prefs.pace === "long" ? "long" : "cram"][stage - 1] * 3600000;
+  e.u = Date.now(); e.s = stage; e.due = stage >= 9 ? 0 : Date.now() + INTERVALS[paceKey()][stage - 1] * 3600000;
 }
 function fmtIn(ms){ if (ms <= 0) return "now"; var m = Math.round(ms / 60000); if (m < 60) return "in " + Math.max(1, m) + " min"; var hh = Math.round(m / 60); if (hh < 48) return "in " + hh + " h"; return "in " + Math.round(hh / 24) + " days"; }
 function fmtGap(hh){ return hh < 1 ? Math.round(hh * 60) + " min" : hh < 24 ? hh + " h" : hh < 168 ? Math.round(hh / 24) + (Math.round(hh / 24) === 1 ? " day" : " days") : hh < 700 ? Math.round(hh / 168) + (Math.round(hh / 168) === 1 ? " week" : " weeks") : Math.round(hh / 720) + (Math.round(hh / 720) === 1 ? " month" : " months"); }
@@ -1004,7 +1012,8 @@ var rv = null;
 function startSession(mode, items){
   if (!items.length) return;
   rv = {mode:mode, items:items, phase: mode === "lesson" ? "teach" : "quiz", ti:0, queue:[], st:{}, cur:null, answered:null, done:0, right:0, asked:0, results:[], last:null};
-  items.forEach(function(it){ rv.st[it.id] = {left:it.qs.slice(), wrong:0}; it.qs.forEach(function(q){ rv.queue.push({it:it, q:q}); }); });
+  var t0 = Date.now();
+  items.forEach(function(it){ var e = srs[it.id]; rv.st[it.id] = {left:it.qs.slice(), wrong:0, early: mode === "ahead" && e ? t0 < (e.u || 0) + (e.due - (e.u || 0)) / 2 : false}; it.qs.forEach(function(q){ rv.queue.push({it:it, q:q}); }); });
   shuffle(rv.queue);
   document.getElementById("rv").classList.add("open"); rvRender();
 }
@@ -1013,8 +1022,9 @@ function closeRv(){ if (!rv) return; rv = null; document.getElementById("rv").cl
 function finishItem(it, st){
   var from = stageOf(it), to, e;
   if (rv.mode === "lesson") to = 1;
-  else if (!st.wrong) to = Math.min(9, from + 1);
+  else if (!st.wrong) to = st.early ? from : Math.min(9, from + 1);
   else to = Math.max(1, from - Math.ceil(st.wrong / 2) * (from >= 5 ? 2 : 1));
+  if (st.early && !st.wrong){ rv.done++; rv.results.push({it:it, from:from, to:to, same:true}); return; }
   schedule(it, to); e = srs[it.id]; if (rv.mode !== "lesson"){ if (st.wrong) e.w++; else e.c++; }
   save("jp7:srs", srs); rv.done++; rv.results.push({it:it, from:from, to:to});
 }
@@ -1105,11 +1115,11 @@ function rvRender(){
 }
 function rvSummary(mid, bot){
   var up = 0, down = [], c = h("div", {class:"fc-card rv-card"});
-  rv.results.forEach(function(r){ if (r.to < r.from) down.push(r); else up++; });
-  c.appendChild(h("div", {class:"q", text: rv.mode === "lesson" ? "Lessons complete" : "Reviews complete"}));
+  var same = 0; rv.results.forEach(function(r){ if (r.same) same++; else if (r.to < r.from) down.push(r); else up++; });
+  c.appendChild(h("div", {class:"q", text: rv.mode === "lesson" ? "Lessons complete" : rv.mode === "ahead" ? "Study ahead complete" : "Reviews complete"}));
   c.appendChild(h("div", {class:"en", text: rv.done + " items, " + (rv.asked ? Math.round(rv.right / rv.asked * 100) : 100) + "% of answers correct."}));
-  if (rv.mode === "lesson") c.appendChild(h("div", {class:"hint", text:"These items are now Apprentice 1. Their first review is due " + fmtIn(INTERVALS[prefs.pace === "long" ? "long" : "cram"][0] * 3600000) + "."}));
-  else c.appendChild(h("div", {class:"hint", text: up + " moved up" + (down.length ? ", " + down.length + " dropped back:" : ".")}));
+  if (rv.mode === "lesson") c.appendChild(h("div", {class:"hint", text:"These items are now Apprentice 1. Their first review is due " + fmtIn(INTERVALS[paceKey()][0] * 3600000) + "."}));
+  else c.appendChild(h("div", {class:"hint", text: up + " moved up" + (same ? ", " + same + " practised too early to count" : "") + (down.length ? ", " + down.length + " dropped back:" : ".")}));
   if (down.length){ var x = h("div", {class:"extra"}); down.forEach(function(r){ x.appendChild(h("div", null, h("span", {class:"exj", lang:"ja", text:r.it.type === "k" ? r.it.front + " " + r.it.kana : r.it.kana}), h("span", {class:"exe", text:"  " + STAGES[r.from] + " to " + STAGES[r.to]}))); }); c.appendChild(x); }
   mid.appendChild(c);
   var done = h("button", {class:"btn wide", type:"button", text:"Back to Mastery"}); done.addEventListener("click", closeRv); bot.appendChild(done);
@@ -1156,7 +1166,7 @@ function kanaDash(m){
   rb.addEventListener("click", function(){ startSession("review", dueItems(Date.now()).filter(isKanaItem)); });
   var nextDue = 0; all.forEach(function(it){ var e = srs[it.id]; if (e && e.s >= 1 && e.s < 9 && e.due > now && (!nextDue || e.due < nextDue)) nextDue = e.due; });
   var bt = h("div", {class:"tools"}); [5, 10, 20].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.batch || 5) === n ? "true" : "false", text:n + " per lesson"}); b.addEventListener("click", function(){ prefs.batch = n; save("jp7:prefs", prefs); route(true); }); bt.appendChild(b); });
-  m.appendChild(section("Kana mastery", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next kana review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Reviews are waiting." : "Start a lesson to schedule your first kana reviews.")}), bt));
+  m.appendChild(section("Kana mastery", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next kana review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Reviews are waiting." : "Start a lesson to schedule your first kana reviews.")}), aheadButton(isKanaItem), bt));
   var tiles = h("div", {class:"tiles"}), counts = {}; all.forEach(function(it){ var s = stageOf(it); counts[s] = (counts[s] || 0) + 1; });
   GROUPS.forEach(function(g){ var n = 0, s; for (s = g[2]; s <= g[3]; s++) n += counts[s] || 0; tiles.appendChild(h("div", {class:"tile t-" + g[0]}, h("b", {text:String(n)}), h("span", {text:g[1]}))); });
   m.appendChild(section("Kana stages", null, tiles, h("p", {class:"note", text:(counts[0] || 0) + " of " + all.length + " kana items not started yet (single kana first, then kana words)."})));
@@ -1184,7 +1194,7 @@ function viewMastery(){
   if (!less.length) lb.disabled = true; if (!due.length) rb.disabled = true;
   lb.addEventListener("click", function(){ startLessons(null); }); rb.addEventListener("click", function(){ startSession("review", dueItems(Date.now())); });
   var nextDue = 0; act.forEach(function(it){ var e = srs[it.id]; if (e && e.s >= 1 && e.s < 9 && e.due > now && (!nextDue || e.due < nextDue)) nextDue = e.due; });
-  m.appendChild(section("Today", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Clear the due reviews before starting new lessons." : "Start a lesson to schedule your first reviews.")})));
+  m.appendChild(section("Today", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Clear the due reviews before starting new lessons." : "Start a lesson to schedule your first reviews.")}), aheadButton(null)));
 
   var tiles = h("div", {class:"tiles"}), counts = {}; act.forEach(function(it){ var s = stageOf(it); counts[s] = (counts[s] || 0) + 1; });
   GROUPS.forEach(function(g){ var n = 0, s; for (s = g[2]; s <= g[3]; s++) n += counts[s] || 0; tiles.appendChild(h("div", {class:"tile t-" + g[0]}, h("b", {text:String(n)}), h("span", {text:g[1]}))); });
@@ -1212,12 +1222,12 @@ function viewMastery(){
   if (hard.length){ var hw = h("div", {class:"card rows"}); hard.forEach(function(it){ hw.appendChild(h("div", {class:"frow"}, h("span", {class:"jp", lang:"ja", style:"font-size:17px", text:it.type === "k" ? it.front : it.kana}), h("b", {text:srs[it.id].w + " missed"}), h("small", {text:STAGES[srs[it.id].s]}))); }); m.appendChild(section("Needs the most work", null, hw)); }
 
   var pace = h("div", {class:"tools"});
-  [["cram","One-week cram"],["long","Long-term"]].forEach(function(o){ var on = (prefs.pace || "cram") === o[0], b = h("button", {class:"tog", type:"button", "aria-pressed": on ? "true" : "false", text:o[1]}); b.addEventListener("click", function(){ prefs.pace = o[0]; save("jp7:prefs", prefs); route(true); }); pace.appendChild(b); });
+  [["fast","Fast cram"],["cram","One-week cram"],["long","Long-term"]].forEach(function(o){ var on = paceKey() === o[0], b = h("button", {class:"tog", type:"button", "aria-pressed": on ? "true" : "false", text:o[1]}); b.addEventListener("click", function(){ prefs.pace = o[0]; save("jp7:prefs", prefs); route(true); }); pace.appendChild(b); });
   var batch = h("div", {class:"tools"});
   [5, 10, 20].forEach(function(n){ var on = (prefs.batch || 5) === n, b = h("button", {class:"tog", type:"button", "aria-pressed": on ? "true" : "false", text:n + " per lesson"}); b.addEventListener("click", function(){ prefs.batch = n; save("jp7:prefs", prefs); route(true); }); batch.appendChild(b); });
   var kt = h("button", {class:"tog", type:"button", "aria-pressed": prefs.noKana ? "false" : "true", text:"Include kana words"}); kt.addEventListener("click", function(){ prefs.noKana = !prefs.noKana; save("jp7:prefs", prefs); route(true); }); batch.appendChild(kt);
   var ct = h("button", {class:"tog", type:"button", "aria-pressed": prefs.noChars ? "false" : "true", text:"Include single kana"}); ct.addEventListener("click", function(){ prefs.noChars = !prefs.noChars; save("jp7:prefs", prefs); route(true); }); batch.appendChild(ct);
-  m.appendChild(section("Settings", null, pace, h("p", {class:"note", text:"Gaps between reviews: " + INTERVALS[prefs.pace === "long" ? "long" : "cram"].map(fmtGap).join(", ") + ". Changing pace affects reviews from now on."}), batch));
+  m.appendChild(section("Settings", null, pace, h("p", {class:"note", text:"Gaps between reviews: " + INTERVALS[paceKey()].map(fmtGap).join(", ") + ". Changing pace applies to each item from its next review. Use Study ahead to pull in items scheduled under the old pace."}), batch));
 
   var msg = h("p", {class:"note", text:"Progress also saves in this browser on this device. A backup is a spare copy you can keep or load into another copy of the course."});
   var area = h("textarea", {id:"backup-text", class:"bk", rows:"3", placeholder:"Paste a backup here to restore it", "aria-label":"Backup text"});

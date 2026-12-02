@@ -922,7 +922,7 @@ function viewKana(){
     }
   }
   setScore(); draw(false);
-  m.appendChild(section("Free practice (does not affect mastery)", null, what, modes));
+  var fp = section("Free practice (does not affect mastery)", null, what, modes); fp.id = "kana-sec-free"; fp.style.scrollMarginTop = "120px"; m.appendChild(fp);
   m.appendChild(section("Type the reading", null, box, score));
   m.appendChild(section("What counts as correct", null, h("div", {class:"card pad"}, h("ul", {class:"rules"},
     h("li", {text:"Either spelling style works: shi or si, chi or ti, tsu or tu, fu or hu, ji or zi, sha or sya."}),
@@ -1157,25 +1157,42 @@ function kanaGrid(kata, info){
   grid(basic, 5, "Basic"); grid(set.slice(46, 71), 5, "Marked sounds"); grid(set.slice(71), 3, "Combined sounds");
   return wrap;
 }
+function scriptButtons(sec, label){
+  var now = Date.now(), inSec = function(it){ return it.sec === sec; }, nNew = lessonItems(sec).length, nDue = dueItems(now).filter(inSec).length, nAhead = aheadItems(inSec).length;
+  var its = ITEMS.filter(function(it){ return it.sec === sec && active(it); }), learned = 0, mast = 0; its.forEach(function(it){ var st = stageOf(it); if (st >= 1) learned++; if (st >= 5) mast++; });
+  var a = h("button", {class:"btn", type:"button", text:"Learn " + label + " (" + nNew + " new)"}); if (!nNew) a.disabled = true; a.addEventListener("click", function(){ startLessons(sec); });
+  var b = h("button", {class:"btn again", type:"button", text:"Review " + label + " (" + nDue + " due)"}); if (!nDue) b.disabled = true; b.addEventListener("click", function(){ startSession("review", dueItems(Date.now()).filter(inSec)); });
+  var c = h("button", {class:"btn ghost", type:"button", text:"Study ahead (" + nAhead + ")"}); if (!nAhead) c.disabled = true; c.addEventListener("click", function(){ startAhead(inSec); });
+  return h("div", {style:"display:flex;flex-direction:column;gap:8px"}, h("div", {class:"btns"}, a, b, c),
+    h("div", {class:"sbar", "aria-hidden":"true"}, h("i", {class:"m", style:"width:" + (mast / its.length * 100) + "%"}), h("i", {class:"l", style:"width:" + ((learned - mast) / its.length * 100) + "%"})),
+    h("p", {class:"note", text:mast + " mastered, " + (learned - mast) + " learning, " + (its.length - learned) + " new."}));
+}
 function kanaDash(m){
+  var jump = h("div", {class:"tools"});
+  [["kana-sec-hira","Hiragana"],["kana-sec-kata","Katakana"],["kana-sec-words","Kana words"],["kana-sec-free","Free practice"]].forEach(function(j){
+    var b = h("button", {class:"tog", type:"button", text:j[1]}); b.addEventListener("click", function(){ var e = document.getElementById(j[0]); if (e) e.scrollIntoView({behavior:"smooth", block:"start"}); }); jump.appendChild(b);
+  });
+  m.appendChild(section("Jump to", null, jump));
+  var tag = function(sec, id){ sec.id = id; sec.style.scrollMarginTop = "120px"; return sec; };
   var now = Date.now(), all = ITEMS.filter(function(it){ return isKanaItem(it) && active(it); }), due = dueItems(now).filter(isKanaItem), less = kanaLessonItems();
-  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(less.length)}), h("span", {text:"Kana lessons"}), h("small", {text: less.length ? "Learn the next " + Math.min(less.length, prefs.batch || 5) : "Nothing new to learn"}));
+  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(less.length)}), h("span", {text:"Kana lessons"}), h("small", {text: less.length ? "Next " + Math.min(less.length, prefs.batch || 5) + ", all kana in order" : "Nothing new to learn"}));
   var rb = h("button", {class:"cta rev", type:"button"}, h("b", {text:String(due.length)}), h("span", {text:"Kana reviews"}), h("small", {text: due.length ? "Due now" : "None due"}));
   if (!less.length) lb.disabled = true; if (!due.length) rb.disabled = true;
   lb.addEventListener("click", function(){ startSession("lesson", kanaLessonItems().slice(0, prefs.batch || 5)); });
   rb.addEventListener("click", function(){ startSession("review", dueItems(Date.now()).filter(isKanaItem)); });
   var nextDue = 0; all.forEach(function(it){ var e = srs[it.id]; if (e && e.s >= 1 && e.s < 9 && e.due > now && (!nextDue || e.due < nextDue)) nextDue = e.due; });
   var bt = h("div", {class:"tools"}); [5, 10, 20].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.batch || 5) === n ? "true" : "false", text:n + " per lesson"}); b.addEventListener("click", function(){ prefs.batch = n; save("jp7:prefs", prefs); route(true); }); bt.appendChild(b); });
-  m.appendChild(section("Kana mastery", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next kana review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Reviews are waiting." : "Start a lesson to schedule your first kana reviews.")}), aheadButton(isKanaItem), bt));
+  m.appendChild(section("Kana mastery", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next kana review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Reviews are waiting." : "Start a lesson to schedule your first kana reviews.")}), aheadButton(isKanaItem), bt, h("p", {class:"note", text:"Hiragana, katakana and kana words each have their own lessons and reviews in the sections below."})));
   var tiles = h("div", {class:"tiles"}), counts = {}; all.forEach(function(it){ var s = stageOf(it); counts[s] = (counts[s] || 0) + 1; });
   GROUPS.forEach(function(g){ var n = 0, s; for (s = g[2]; s <= g[3]; s++) n += counts[s] || 0; tiles.appendChild(h("div", {class:"tile t-" + g[0]}, h("b", {text:String(n)}), h("span", {text:g[1]}))); });
   m.appendChild(section("Kana stages", null, tiles, h("p", {class:"note", text:(counts[0] || 0) + " of " + all.length + " kana items not started yet (single kana first, then kana words)."})));
   if (!prefs.noChars){
     var info = h("p", {class:"note", id:"kana-info", text:"Tap a kana to hear it and see its stage. Colours match the stage tiles above; plain cells are not started."});
-    m.appendChild(section("Hiragana", null, info, kanaGrid(false, info)));
+    m.appendChild(tag(section("Hiragana", null, scriptButtons("hira", "hiragana"), info, kanaGrid(false, info)), "kana-sec-hira"));
     var info2 = h("p", {class:"note", text:"Tap a kana to hear it and see its stage."});
-    m.appendChild(section("Katakana", null, info2, kanaGrid(true, info2)));
+    m.appendChild(tag(section("Katakana", null, scriptButtons("kata", "katakana"), info2, kanaGrid(true, info2)), "kana-sec-kata"));
   }
+  if (!prefs.noKana) m.appendChild(tag(section("Kana words", null, scriptButtons("kana", "kana words")), "kana-sec-words"));
 }
 /* ----- dashboard ----- */
 function backupData(){ return JSON.stringify({app:"japanese-cram", v:1, saved:new Date().toISOString(), checks:checks, known:known, prefs:prefs, srs:srs}); }

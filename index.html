@@ -144,6 +144,16 @@ body.hide-en .row:not(.shown) .extra,body.hide-jp .row:not(.shown) .extra{filter
 .mc-b{display:flex;gap:12px;align-items:center;text-align:left;min-height:48px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:15.5px}
 .mc-n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:13px;font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
+.kgrid-wrap{display:flex;flex-direction:column;gap:8px}
+.kgrid-label{font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.04em;margin-top:4px}
+.kgrid{display:grid;gap:6px}
+.kcell{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-family:var(--f-jp);font-size:19px;font-weight:500;display:grid;place-items:center;padding:0}
+.kcell.blank{border:0;background:transparent}
+.kcell.g-app{background:color-mix(in srgb,var(--mark) 22%,var(--surface));border-color:var(--mark)}
+.kcell.g-guru{background:color-mix(in srgb,var(--violet) 24%,var(--surface));border-color:var(--violet)}
+.kcell.g-mas{background:color-mix(in srgb,var(--accent) 24%,var(--surface));border-color:var(--accent)}
+.kcell.g-enl{background:color-mix(in srgb,var(--good) 24%,var(--surface));border-color:var(--good)}
+.kcell.g-burn{background:color-mix(in srgb,var(--gold) 26%,var(--surface));border-color:var(--gold)}
 .drill{padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .rows>.drill:first-child{border-top:0}
 .drill .q{font-size:15.5px}
@@ -861,7 +871,8 @@ function viewKana(){
   var m = document.createDocumentFragment();
   if (!kq.mode){ kq.mode = prefs.kanaMode || "both"; kq.queue = kanaPool(kq.mode); }
   m.appendChild(h("div", {class:"hero"}, h("div", {class:"stamp", lang:"ja", "aria-hidden":"true", text:"あ"}),
-    h("div", null, h("h1", {text:"Kana reading practice"}), h("div", {class:"goal", text:"Read the kana and type it in romaji. Practise whole words (" + (KANA_H.length + KANA_K.length) + " of them) or single kana (" + KCHARS.length + ", including the marked and combined sounds)."}))));
+    h("div", null, h("h1", {text:"Kana mastery"}), h("div", {class:"goal", text:"Learn kana in lessons, then type their romaji in timed reviews until each one reaches Guru. " + KCHARS.length + " single kana and " + (KANA_H.length + KANA_K.length) + " kana words. Free practice is at the bottom."}))));
+  kanaDash(m);
   var modes = h("div", {class:"tools"}), box = h("div", {class:"card pad kq"}), score = h("p", {class:"note"});
   [["hira","Hiragana"],["kata","Katakana"],["both","Both"]].forEach(function(o){
     var b = h("button", {class:"tog", type:"button", "aria-pressed": kq.mode === o[0] ? "true" : "false", text:o[1]});
@@ -911,7 +922,7 @@ function viewKana(){
     }
   }
   setScore(); draw(false);
-  m.appendChild(section("Which kana", null, what, modes));
+  m.appendChild(section("Free practice (does not affect mastery)", null, what, modes));
   m.appendChild(section("Type the reading", null, box, score));
   m.appendChild(section("What counts as correct", null, h("div", {class:"card pad"}, h("ul", {class:"rules"},
     h("li", {text:"Either spelling style works: shi or si, chi or ti, tsu or tu, fu or hu, ji or zi, sha or sya."}),
@@ -1113,6 +1124,49 @@ document.addEventListener("keydown", function(e){
   if (rv.phase === "quiz" && rv.cur && !rv.answered && rv.cur.q === "m" && /^[1-4]$/.test(e.key)){ var bs = document.querySelectorAll("#rvBot .mc-b"); if (bs[+e.key - 1]) bs[+e.key - 1].click(); }
 });
 
+/* ----- kana mastery dashboard (Kana tab) ----- */
+function isKanaItem(it){ return it.type === "c" || it.type === "r"; }
+function kanaLessonItems(){ var a = lessonItems().filter(isKanaItem); return a.filter(function(it){ return it.type === "c"; }).concat(a.filter(function(it){ return it.type === "r"; })); }
+function groupOfStage(s){ for (var i = 0; i < GROUPS.length; i++) if (s >= GROUPS[i][2] && s <= GROUPS[i][3]) return GROUPS[i]; return null; }
+function kanaGrid(kata, info){
+  var set = KCHARS.filter(function(c){ return c.kata === kata; }), wrap = h("div", {class:"card pad kgrid-wrap"});
+  var basic = [], i; for (i = 0; i < 35; i++) basic.push(set[i]);
+  basic.push(set[35], null, set[36], null, set[37]); for (i = 38; i < 43; i++) basic.push(set[i]);
+  basic.push(set[43], null, null, null, set[44], set[45], null, null, null, null);
+  function grid(cells, cols, label){
+    var g = h("div", {class:"kgrid", style:"grid-template-columns:repeat(" + cols + ",1fr)"});
+    cells.forEach(function(c){
+      if (!c){ g.appendChild(h("span", {class:"kcell blank", "aria-hidden":"true"})); return; }
+      var it = BYID["c:" + c.ch], st = stageOf(it), gr = groupOfStage(st), e = srs[it.id];
+      var b = h("button", {class:"kcell" + (gr ? " g-" + gr[0] : ""), type:"button", lang:"ja", "aria-label":c.ch + ", " + c.roma + ", " + STAGES[st], text:c.ch});
+      b.addEventListener("click", function(){ info.textContent = c.ch + "  " + c.roma + "  ·  " + STAGES[st] + (e && st < 9 ? "  ·  next review " + fmtIn(e.due - Date.now()) : ""); speakList([c.ch], null); });
+      g.appendChild(b);
+    });
+    wrap.appendChild(h("div", {class:"kgrid-label", text:label})); wrap.appendChild(g);
+  }
+  grid(basic, 5, "Basic"); grid(set.slice(46, 71), 5, "Marked sounds"); grid(set.slice(71), 3, "Combined sounds");
+  return wrap;
+}
+function kanaDash(m){
+  var now = Date.now(), all = ITEMS.filter(function(it){ return isKanaItem(it) && active(it); }), due = dueItems(now).filter(isKanaItem), less = kanaLessonItems();
+  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(less.length)}), h("span", {text:"Kana lessons"}), h("small", {text: less.length ? "Learn the next " + Math.min(less.length, prefs.batch || 5) : "Nothing new to learn"}));
+  var rb = h("button", {class:"cta rev", type:"button"}, h("b", {text:String(due.length)}), h("span", {text:"Kana reviews"}), h("small", {text: due.length ? "Due now" : "None due"}));
+  if (!less.length) lb.disabled = true; if (!due.length) rb.disabled = true;
+  lb.addEventListener("click", function(){ startSession("lesson", kanaLessonItems().slice(0, prefs.batch || 5)); });
+  rb.addEventListener("click", function(){ startSession("review", dueItems(Date.now()).filter(isKanaItem)); });
+  var nextDue = 0; all.forEach(function(it){ var e = srs[it.id]; if (e && e.s >= 1 && e.s < 9 && e.due > now && (!nextDue || e.due < nextDue)) nextDue = e.due; });
+  var bt = h("div", {class:"tools"}); [5, 10, 20].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.batch || 5) === n ? "true" : "false", text:n + " per lesson"}); b.addEventListener("click", function(){ prefs.batch = n; save("jp7:prefs", prefs); route(true); }); bt.appendChild(b); });
+  m.appendChild(section("Kana mastery", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next kana review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Reviews are waiting." : "Start a lesson to schedule your first kana reviews.")}), bt));
+  var tiles = h("div", {class:"tiles"}), counts = {}; all.forEach(function(it){ var s = stageOf(it); counts[s] = (counts[s] || 0) + 1; });
+  GROUPS.forEach(function(g){ var n = 0, s; for (s = g[2]; s <= g[3]; s++) n += counts[s] || 0; tiles.appendChild(h("div", {class:"tile t-" + g[0]}, h("b", {text:String(n)}), h("span", {text:g[1]}))); });
+  m.appendChild(section("Kana stages", null, tiles, h("p", {class:"note", text:(counts[0] || 0) + " of " + all.length + " kana items not started yet (single kana first, then kana words)."})));
+  if (!prefs.noChars){
+    var info = h("p", {class:"note", id:"kana-info", text:"Tap a kana to hear it and see its stage. Colours match the stage tiles above; plain cells are not started."});
+    m.appendChild(section("Hiragana", null, info, kanaGrid(false, info)));
+    var info2 = h("p", {class:"note", text:"Tap a kana to hear it and see its stage."});
+    m.appendChild(section("Katakana", null, info2, kanaGrid(true, info2)));
+  }
+}
 /* ----- dashboard ----- */
 function backupData(){ return JSON.stringify({app:"japanese-cram", v:1, saved:new Date().toISOString(), checks:checks, known:known, prefs:prefs, srs:srs}); }
 function restoreData(text){

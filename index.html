@@ -156,6 +156,10 @@ body.hide-en .row:not(.shown) .extra,body.hide-jp .row:not(.shown) .extra{filter
 .kcell.g-mas{background:color-mix(in srgb,var(--accent) 24%,var(--surface));border-color:var(--accent)}
 .kcell.g-enl{background:color-mix(in srgb,var(--good) 24%,var(--surface));border-color:var(--good)}
 .kcell.g-burn{background:color-mix(in srgb,var(--gold) 26%,var(--surface));border-color:var(--gold)}
+.pstat{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
+.pchip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;color:var(--ink)}
+.pchip.g-app{border-color:var(--mark)}.pchip.g-guru{border-color:var(--violet)}.pchip.g-mas{border-color:var(--accent)}.pchip.g-enl{border-color:var(--good)}.pchip.g-burn{border-color:var(--gold)}
+.rv-card .q-kind.q-b{color:var(--good)}
 .drill{padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .rows>.drill:first-child{border-top:0}
 .drill .q{font-size:15.5px}
@@ -1011,9 +1015,9 @@ function gradeTyped(it, q, raw){
 
 /* ----- session engine: lessons and reviews ----- */
 var rv = null;
-function startSession(mode, items){
+function startSession(mode, items, more){
   if (!items.length) return;
-  rv = {mode:mode, items:items, phase: mode === "lesson" ? "teach" : "quiz", ti:0, queue:[], st:{}, cur:null, answered:null, done:0, right:0, asked:0, results:[], last:null};
+  rv = {more:more || null, mode:mode, items:items, phase: mode === "lesson" ? "teach" : "quiz", ti:0, queue:[], st:{}, cur:null, answered:null, done:0, right:0, asked:0, results:[], last:null};
   var t0 = Date.now();
   items.forEach(function(it){ var e = srs[it.id]; rv.st[it.id] = {left:it.qs.slice(), wrong:0, early: mode === "ahead" && e ? t0 < (e.u || 0) + (e.due - (e.u || 0)) / 2 : false}; it.qs.forEach(function(q){ rv.queue.push({it:it, q:q}); }); });
   shuffle(rv.queue);
@@ -1045,7 +1049,7 @@ function infoCard(it, banner){
   return c;
 }
 function mcOptions(it){
-  var pool = ITEMS.filter(function(o){ return o.type === it.type && o.en !== it.en && (it.type !== "v" || o.sec === it.sec); });
+  var pool = (it.type === "p" ? PITEMS : ITEMS).filter(function(o){ return o.type === it.type && o.en !== it.en && (it.type !== "v" || o.sec === it.sec); });
   var seen = {}, opts = [];
   shuffle(pool).forEach(function(o){ if (opts.length < 3 && !seen[o.en]){ seen[o.en] = 1; opts.push(o.en); } });
   opts.push(it.en); return shuffle(opts);
@@ -1093,10 +1097,13 @@ function rvRender(){
   }
   var card = h("div", {class:"fc-card rv-card"});
   card.appendChild(h("div", {class:"q-kind q-" + q, text:QLABEL[q]}));
-  if (q === "p"){
+  if (q === "b"){
+    card.appendChild(h("div", {class:"jp", lang:"ja", text:it.front}));
+    card.appendChild(h("div", {class:"en", text:it.en}));
+  } else if (q === "p"){
     card.appendChild(h("div", {class:"q", text:it.en}));
     if (it.kana.indexOf("マイク") >= 0) card.appendChild(h("div", {class:"hint", text:"Use the course's example name, マイク (Maiku)."}));
-  } else card.appendChild(h("div", {class: it.type === "k" ? "rv-glyph" : "jp", lang:"ja", text:it.front}));
+  } else card.appendChild(h("div", {class: it.type === "k" || it.type === "p" ? "rv-glyph" : "jp", lang:"ja", text:it.front}));
   mid.appendChild(card);
   if (q === "m"){
     if (!rv.cur.opts) rv.cur.opts = mcOptions(it);
@@ -1109,7 +1116,7 @@ function rvRender(){
     bot.appendChild(list);
     bot.appendChild(h("p", {class:"note wide kbd-hint", text:"Keyboard: press 1 to 4, or use the arrow keys and Enter."}));
   } else {
-    var inp = h("input", {type:"text", id:"rv-answer", class:"kq-in", autocomplete:"off", autocapitalize:"none", autocorrect:"off", spellcheck:"false", placeholder: q === "r" ? "romaji" : "romaji or kana", "aria-label":"Your answer"});
+    var inp = h("input", {type:"text", id:"rv-answer", class:"kq-in", autocomplete:"off", autocapitalize:"none", autocorrect:"off", spellcheck:"false", placeholder: q === "r" ? "romaji" : q === "b" ? "particle" : "romaji or kana", "aria-label":"Your answer"});
     var form = h("form", {class:"kq-form wide"}, inp, h("button", {class:"btn", type:"submit", text:"Check"}));
     form.addEventListener("submit", function(e){ e.preventDefault(); var g = gradeTyped(it, q, inp.value); if (!g) return; g.typed = inp.value.trim(); rv.answered = g; rvRender(); });
     var idk = h("button", {class:"btn ghost wide", type:"button", text:"I don't know"});
@@ -1127,9 +1134,9 @@ function rvSummary(mid, bot){
   else c.appendChild(h("div", {class:"hint", text: up + " moved up" + (same ? ", " + same + " practised too early to count" : "") + (down.length ? ", " + down.length + " dropped back:" : ".")}));
   if (down.length){ var x = h("div", {class:"extra"}); down.forEach(function(r){ x.appendChild(h("div", null, h("span", {class:"exj", lang:"ja", text:r.it.type === "k" ? r.it.front + " " + r.it.kana : r.it.kana}), h("span", {class:"exe", text:"  " + STAGES[r.from] + " to " + STAGES[r.to]}))); }); c.appendChild(x); }
   mid.appendChild(c);
-  var done = h("button", {class:"btn wide", type:"button", text:"Back to Mastery"}); done.addEventListener("click", closeRv); bot.appendChild(done);
-  var more = rv.mode === "lesson" ? lessonItems().length : 0;
-  if (more){ var again = h("button", {class:"btn ghost wide", type:"button", text:"Next lessons (" + more + " left)"}); again.addEventListener("click", function(){ document.getElementById("rv").classList.remove("open"); rv = null; startLessons(null); }); bot.appendChild(again); }
+  var done = h("button", {class:"btn wide", type:"button", text:"Done"}); done.addEventListener("click", closeRv); bot.appendChild(done);
+  var moreFn = rv.more, more = rv.mode === "lesson" ? (moreFn ? moreFn().length : lessonItems().length) : 0;
+  if (more){ var again = h("button", {class:"btn ghost wide", type:"button", text:"Next lessons (" + more + " left)"}); again.addEventListener("click", function(){ document.getElementById("rv").classList.remove("open"); rv = null; if (moreFn) startSession("lesson", moreFn().slice(0, prefs.batch || 5), moreFn); else startLessons(null); }); bot.appendChild(again); }
   try { done.focus(); } catch(e){}
 }
 document.getElementById("rvClose").addEventListener("click", closeRv);
@@ -1204,6 +1211,122 @@ function kanaDash(m){
   }
   if (!prefs.noKana) m.appendChild(tag(section("Kana words", null, scriptButtons("kana", "kana words")), "kana-sec-words"));
 }
+/* ---------- particles: a separate mastery track, not part of the main one ---------- */
+var PARTICLES = [
+ ["は","wa","marks the topic: \"as for ...\"","Sets what the sentence is about. Written は but read wa. Once the topic is clear it is usually dropped.","わたし は マイク です。","I'm Mike."],
+ ["が","ga","marks the subject; also the thing you like, want, have or understand","Points at who or what does something, especially new information. Question words (だれ, なに, どこ) take が, never は. すき, ほしい, あります, わかります mark their thing with が.","ラーメン が すき です。","I like ramen."],
+ ["を","o","marks the direct object of an action","Goes after the thing the verb acts on. Written を but read o.","みず を のみます。","I drink water."],
+ ["に","ni","marks a destination, a point in time, or where something exists","The target of movement (place に いきます), a specific time (しちじ に), or where something is (ここ に あります). Also the vehicle you board and the person you meet.","しちじ に おきます。","I get up at 7."],
+ ["へ","e","marks the direction of movement","\"Toward\". Interchangeable with に for destinations. Written へ but read e.","こちら へ どうぞ。","This way, please."],
+ ["で","de","marks where an action happens, or the means used","The place you do something (レストラン で たべます) and the tool, transport or language you use (バス で, にほんご で).","でんしゃ で いきます。","I go by train."],
+ ["と","to","and (a complete list of nouns); with (a person)","Joins nouns when you list everything, and marks who you do something with.","ともだち と いきます。","I go with a friend."],
+ ["も","mo","also, too","Replaces は, が or を to mean \"also\".","わたし も いきます。","I'm going too."],
+ ["の","no","links two nouns: possession or description","A の B is \"A's B\" or \"B of A\". The describing noun comes first.","わたし の なまえ","my name"],
+ ["か","ka","turns a sentence into a question","Add it to the end. Word order stays the same.","これ は なん ですか。","What is this?"],
+ ["ね","ne","seeks agreement: \"isn't it?\"","Sentence-ending. Use it when you expect the listener to agree or already know.","きょう は あつい ですね。","It's hot today, isn't it?"],
+ ["よ","yo","adds emphasis when telling someone something new","Sentence-ending. \"You know\" or \"I'm telling you\". Overusing it sounds pushy.","この みせ は おいしい ですよ。","This place is good, you know."],
+ ["から","kara","from (a starting point in place or time); because","After a place or time it means \"from\". After a sentence it means \"because\" or \"so\".","アメリカ から きました。","I came from America."],
+ ["まで","made","until; as far as","The end point in time or place. Often paired with から.","ごじ まで はたらきます。","I work until 5."],
+ ["や","ya","and (an incomplete list: \"things like\")","Joins nouns as examples, implying there are more.","すし や ラーメン が すき です。","I like things like sushi and ramen."],
+ ["だけ","dake","only, just","Goes after the word it limits.","すこし だけ わかります。","I understand only a little."],
+ ["けど","kedo","but, although","Joins two sentences that contrast. Also softens a request when you trail off after it.","たかい です けど、おいしい です。","It's expensive, but it's delicious."],
+ ["より","yori","than (in comparisons)","Goes after the thing being compared against.","バス より でんしゃ が はやい です。","The train is faster than the bus."]
+];
+/* particle | sentence with ＿ | full sentence in standard writing | English | why | other accepted particles */
+var CLOZE = [
+ "は|わたし ＿ がくせい です|私は学生です|I am a student.|わたし is the topic of the sentence.",
+ "は|これ ＿ なん ですか|これは何ですか|What is this?|これ is what you are asking about, so it is the topic.",
+ "は|きょう ＿ あつい ですね|今日は暑いですね|It's hot today, isn't it?|きょう sets the scene as the topic.",
+ "が|ラーメン ＿ すき です|ラーメンが好きです|I like ramen.|The thing you like takes が with すき.",
+ "が|だれ ＿ きますか|誰が来ますか|Who is coming?|A question word as the subject always takes が.",
+ "が|にほんご ＿ わかります|日本語が分かります|I understand Japanese.|わかります marks what is understood with が.",
+ "が|えき に トイレ ＿ あります|駅にトイレがあります|There is a toilet at the station.|あります marks the thing that exists with が.",
+ "を|みず ＿ ください|水をください|Water, please.|みず is the thing being requested.",
+ "を|えいが ＿ みます|映画を見ます|I watch a film.|えいが is what the verb acts on.",
+ "を|バス ＿ おります|バスを降ります|I get off the bus.|The vehicle you leave takes を with おります.",
+ "に|とうきょう ＿ いきます|東京に行きます|I'm going to Tokyo.|The destination of movement takes に.|へ",
+ "に|しちじ ＿ おきます|7時に起きます|I get up at 7.|A specific clock time takes に.",
+ "に|でんしゃ ＿ のります|電車に乗ります|I get on the train.|The vehicle you board takes に with のります.",
+ "に|ここ ＿ コンビニ が あります|ここにコンビニがあります|There is a convenience store here.|Where something exists takes に.",
+ "に|ともだち ＿ あいます|友達に会います|I meet a friend.|The person you meet takes に.|と",
+ "へ|こちら ＿ どうぞ|こちらへどうぞ|This way, please.|へ shows direction. This is a set phrase you will hear from staff.",
+ "で|レストラン ＿ たべます|レストランで食べます|I eat at a restaurant.|The place where an action happens takes で.",
+ "で|でんしゃ ＿ いきます|電車で行きます|I go by train.|The means of transport takes で.",
+ "で|にほんご ＿ はなします|日本語で話します|I speak in Japanese.|The language used as a tool takes で.",
+ "で|カード ＿ おねがいします|カードでお願いします|By card, please.|The means of payment takes で.",
+ "で|ここ ＿ おります|ここで降ります|I'll get off here.|Getting off is an action, and the place where it happens takes で.",
+ "と|ともだち ＿ いきます|友達と行きます|I go with a friend.|The person you do something with takes と.",
+ "と|ラーメン ＿ ビール を ください|ラーメンとビールをください|Ramen and a beer, please.|と joins nouns in a complete list.",
+ "も|わたし ＿ いきます|私も行きます|I'm going too.|も replaces は to mean \"also\".",
+ "も|これ ＿ ください|これもください|This one too, please.|も replaces を to mean \"also\".",
+ "の|わたし ＿ なまえ|私の名前|my name|の links the owner to the thing owned.",
+ "の|にほん ＿ たべもの|日本の食べ物|Japanese food|の lets one noun describe another.",
+ "の|えき ＿ まえ|駅の前|in front of the station|Position words attach to a place with の.",
+ "か|これ は なん です ＿|これは何ですか|What is this?|か at the end makes it a question.",
+ "か|いっしょに いきません ＿|一緒に行きませんか|Won't you come along?|〜ません plus か is a polite invitation.",
+ "ね|いい てんき です ＿|いい天気ですね|Nice weather, isn't it?|ね invites the listener to agree.",
+ "ね|おいしい です ＿|おいしいですね|It's delicious, isn't it?|You both taste it, so you seek agreement with ね.",
+ "よ|この みせ は おいしい です ＿|この店はおいしいですよ|This place is good, you know.|You are telling the listener something they don't know.",
+ "よ|だいじょうぶ です ＿|大丈夫ですよ|It's fine, really.|よ reassures by stating it firmly.",
+ "から|アメリカ ＿ きました|アメリカから来ました|I came from America.|から marks the starting point.",
+ "から|くじ ＿ はたらきます|9時から働きます|I work from 9.|から marks the starting time.",
+ "から|あつい です ＿、みず を のみます|暑いですから、水を飲みます|It's hot, so I'll drink water.|After a sentence, から gives the reason.",
+ "まで|ごじ ＿ はたらきます|5時まで働きます|I work until 5.|まで marks the end point in time.",
+ "まで|えき ＿ あるきます|駅まで歩きます|I walk as far as the station.|まで marks how far the action goes.",
+ "や|すし ＿ ラーメン が すき です|寿司やラーメンが好きです|I like things like sushi and ramen.|や lists examples, with more implied.",
+ "だけ|すこし ＿ わかります|少しだけ分かります|I understand only a little.|だけ limits the word before it.",
+ "だけ|みず ＿ ください|水だけください|Just water, please.|だけ means nothing else is wanted.",
+ "けど|たかい です ＿、おいしい です|高いですけど、おいしいです|It's expensive, but it's delicious.|けど joins two contrasting statements.|が",
+ "より|バス ＿ でんしゃ が はやい です|バスより電車が速いです|The train is faster than the bus.|より follows the thing you compare against."
+];
+var PROMA = {"は":["wa","ha"], "を":["o","wo"], "へ":["e","he"]};
+function partAlts(p){ return PROMA[p] || [toRoma(p).r]; }
+var PITEMS = [];
+(function(){
+  PARTICLES.forEach(function(p){
+    var it = {id:"p:" + p[0], type:"p", sec:"part", front:p[0], kana:p[0], kanji:"", roma:p[1], en:p[2], note:p[3], ex:p[4], exEn:p[5], say:p[0], qs:["m"]};
+    PITEMS.push(it); BYID[it.id] = it;
+    CLOZE.forEach(function(s){
+      var c = s.split("|"); if (c[0] !== p[0]) return;
+      var alts = partAlts(c[0]), others = c[5] ? c[5].split(",") : []; others.forEach(function(o){ alts = alts.concat(partAlts(o)); });
+      var f = {id:"f:" + c[0] + ":" + c[1], type:"f", sec:"part", front:c[1].replace("＿", "＿＿"), kana:c[1].replace("＿", "【" + c[0] + "】"), kanji:c[2], en:c[3], roma:"Answer: " + c[0] + " (" + partAlts(c[0])[0] + ")" + (others.length ? ". " + others.join(", ") + " also works." : ""), alts:alts, note:c[4], say:c[2], qs:["b"]};
+      PITEMS.push(f); BYID[f.id] = f;
+    });
+  });
+})();
+SECNAME.part = "Particles"; TYPE_NAME.p = "Particle"; TYPE_NAME.f = "Fill the gap";
+QLABEL.b = "Type the missing particle (kana or romaji)";
+function partDue(){ var now = Date.now(); return PITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
+function partNew(){ return PITEMS.filter(function(it){ return !srs[it.id]; }); }
+function partAhead(){ var now = Date.now(); return PITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due > now; }).sort(function(a, b){ return srs[a.id].due - srs[b.id].due; }); }
+function viewParticles(){
+  var m = document.createDocumentFragment(), now = Date.now(), due = partDue(), less = partNew(), ahead = partAhead();
+  m.appendChild(h("div", {class:"hero"}, h("div", {class:"stamp", lang:"ja", "aria-hidden":"true", text:"は"}),
+    h("div", null, h("h1", {text:"Particle mastery"}), h("div", {class:"goal", text:PARTICLES.length + " particles and " + CLOZE.length + " fill-the-gap sentences, on their own lessons and reviews. Nothing here appears in the main Mastery tab."}))));
+  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(less.length)}), h("span", {text:"Particle lessons"}), h("small", {text: less.length ? "Learn the next " + Math.min(less.length, prefs.batch || 5) : "Nothing new to learn"}));
+  var rb = h("button", {class:"cta rev", type:"button"}, h("b", {text:String(due.length)}), h("span", {text:"Particle reviews"}), h("small", {text: due.length ? "Due now" : "None due"}));
+  if (!less.length) lb.disabled = true; if (!due.length) rb.disabled = true;
+  lb.addEventListener("click", function(){ startSession("lesson", partNew().slice(0, prefs.batch || 5), partNew); });
+  rb.addEventListener("click", function(){ startSession("review", partDue()); });
+  var ab = h("button", {class:"btn ghost", type:"button", text:"Study ahead (" + ahead.length + " not due yet)"}); if (!ahead.length) ab.disabled = true; ab.addEventListener("click", function(){ startSession("ahead", partAhead().slice(0, 20)); });
+  var nextDue = ahead.length ? srs[ahead[0].id].due : 0;
+  var bt = h("div", {class:"tools"}); [5, 10, 20].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.batch || 5) === n ? "true" : "false", text:n + " per lesson"}); b.addEventListener("click", function(){ prefs.batch = n; save("jp7:prefs", prefs); route(true); }); bt.appendChild(b); });
+  m.appendChild(section("Today", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text: nextDue ? "Next particle review arrives " + fmtIn(nextDue - now) + "." : (due.length ? "Reviews are waiting." : "Start a lesson to schedule your first particle reviews.")}), ab, bt));
+  var tiles = h("div", {class:"tiles"}), counts = {}; PITEMS.forEach(function(it){ var s = stageOf(it); counts[s] = (counts[s] || 0) + 1; });
+  GROUPS.forEach(function(g){ var n = 0, s; for (s = g[2]; s <= g[3]; s++) n += counts[s] || 0; tiles.appendChild(h("div", {class:"tile t-" + g[0]}, h("b", {text:String(n)}), h("span", {text:g[1]}))); });
+  m.appendChild(section("Stages", null, tiles, h("p", {class:"note", text:(counts[0] || 0) + " of " + PITEMS.length + " particle items not started yet. Each particle is taught first, then its sentences."})));
+  var list = h("div", {class:"card rows"});
+  PARTICLES.forEach(function(p){
+    var it = BYID["p:" + p[0]], mine = PITEMS.filter(function(x){ return x.id === it.id || x.id.indexOf("f:" + p[0] + ":") === 0; }), mast = 0, learned = 0;
+    mine.forEach(function(x){ var st = stageOf(x); if (st >= 1) learned++; if (st >= 5) mast++; });
+    var gr = groupOfStage(stageOf(it));
+    var r = row({kana:p[0] + "  (" + p[1] + ")", kanji:"", en:p[2], say:p[0], note:p[3], ex:p[4], exEn:p[5]});
+    r.querySelector(".row-body").appendChild(h("div", {class:"pstat"}, h("span", {class:"pchip" + (gr ? " g-" + gr[0] : ""), text:STAGES[stageOf(it)]}), h("span", {text:mast + " of " + mine.length + " mastered, " + (learned - mast) + " learning"})));
+    list.appendChild(r);
+  });
+  m.appendChild(section("All particles", null, list));
+  return m;
+}
 /* ----- dashboard ----- */
 function backupData(){ return JSON.stringify({app:"japanese-cram", v:1, saved:new Date().toISOString(), checks:checks, known:known, prefs:prefs, srs:srs}); }
 function restoreData(text){
@@ -1273,7 +1396,7 @@ function viewMastery(){
   m.appendChild(section("Save data", null, msg, h("div", {class:"btns"}, dl, cp), area, h("div", {class:"btns"}, file, rs), h("div", {class:"btns"}, wipe)));
   return m;
 }
-function refreshDue(){ var c = document.getElementById("chip-mastery"); if (!c) return; var n = dueItems(Date.now()).length; c.textContent = "Mastery" + (n ? " · " + n : ""); }
+function refreshDue(){ var c = document.getElementById("chip-mastery"); if (!c) return; var n = dueItems(Date.now()).length; c.textContent = "Mastery" + (n ? " · " + n : "");  var pc = document.getElementById("chip-particles"), pn = partDue().length; if (pc) pc.textContent = "Particles" + (pn ? " \u00b7 " + pn : ""); }
 setInterval(refreshDue, 60000);
 
 /* ---------- flashcards ---------- */
@@ -1462,7 +1585,7 @@ if (!IN_CLAUDE){
 }
 
 /* ---------- routing ---------- */
-var VIEWS = [["plan","Plan"],["mastery","Mastery"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"]]);
+var VIEWS = [["plan","Plan"],["mastery","Mastery"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"],["particles","Particles"]]);
 function buildStrip(){
   var s = document.getElementById("strip");
   VIEWS.forEach(function(v){ var b = h("button", {class:"chip", type:"button", id:"chip-" + v[0], text:v[1]}); b.addEventListener("click", function(){ location.hash = v[0]; }); s.appendChild(b); });
@@ -1476,6 +1599,7 @@ function route(keep){
   else if (name === "signs") main.appendChild(viewSigns());
   else if (name === "kana") main.appendChild(viewKana());
   else if (name === "mastery") main.appendChild(viewMastery());
+  else if (name === "particles") main.appendChild(viewParticles());
   else main.appendChild(viewDay(DAYS[parseInt(name.split("-")[1], 10) - 1]));
   VIEWS.forEach(function(v){ var c = document.getElementById("chip-" + v[0]); if (v[0] === name){ c.setAttribute("aria-current", "page"); try { c.scrollIntoView({inline:"center", block:"nearest"}); } catch(e){} } else c.removeAttribute("aria-current"); });
   refreshDue();

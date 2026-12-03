@@ -784,6 +784,8 @@ function viewDay(d){
   });
   m.appendChild(ps);
   m.appendChild(section("Words (" + d.words.length + ")", null, rows(d.words)));
+  var bw = blockWords(d);
+  if (bw.length){ var bl = h("div", {class:"card rows"}); bw.forEach(function(b){ bl.appendChild(row({kana:b.kana, kanji:"", en:b.en, say:b.kana})); }); m.appendChild(section("Building blocks (" + bw.length + ")", null, h("p", {class:"note", text:"Every other word used in today's phrases and drills, including particles and verb forms. Mastery teaches these before the sentences that use them."}), bl)); }
   m.appendChild(section("Phrases (" + d.phrases.length + ")", null, rows(d.phrases)));
 
   var dl = h("div", {class:"card rows"}), lines = [];
@@ -824,7 +826,7 @@ function viewDay(d){
 function viewPlan(){
   var m = document.createDocumentFragment();
   m.appendChild(h("div", {class:"hero"}, h("div", {class:"stamp", lang:"ja", "aria-hidden":"true", text:"週"}),
-    h("div", null, h("h1", {text:"One week to survival Japanese"}), h("div", {class:"goal", text:"About 150 words, 85 phrases and 40 sentence patterns, all in kana, built around speaking out loud."}))));
+    h("div", null, h("h1", {text:"One week to survival Japanese"}), h("div", {class:"goal", text:"About 150 words, 120 building-block words, 85 phrases and 40 sentence patterns, all in kana, built around speaking out loud."}))));
   var wk = h("div", {class:"card week"});
   DAYS.forEach(function(d){ var x = dayDone(d);
     wk.appendChild(h("a", {href:"#day-" + d.n}, h("span", {class:"n", lang:"ja", text:d.k}), h("span", {class:"t"}, h("b", {text:d.title}), h("span", {text:d.goal})), h("span", {class:"c", text:x[0] + "/" + x[1]}))); });
@@ -959,6 +961,30 @@ function viewKana(){
   return m;
 }
 
+/* ---------- sentence breakdown: a gloss for every word ---------- */
+var VSTEM = {"たべ":["eat","ate"],"のみ":["drink","drank"],"み":["see, watch","saw, watched"],"し":["do","did"],"かい":["buy","bought"],"あい":["meet","met"],"はなし":["speak","spoke"],"きき":["listen, ask","listened, asked"],"よみ":["read","read"],"ね":["sleep","slept"],"おき":["get up","got up"],"はたらき":["work","worked"],"いき":["go","went"],"き":["come","came"],"かえり":["go back","went back"],"のり":["get on, ride","got on, rode"],"おり":["get off","got off"],"あるき":["walk","walked"],"まがり":["turn","turned"],"おしえ":["tell, teach","told, taught"],"みせ":["show","showed"],"まち":["wait","waited"],"とり":["take","took"],"すわり":["sit","sat"],"かき":["write","wrote"],"いい":["say","said"],"てつだい":["help","helped"],"わかり":["understand","understood"],"あり":["exist, have","existed, had"],"いり":["need","needed"],"ちがい":["differ","differed"],"なり":["become","became"],"がんばり":["do one's best","did one's best"],"まよい":["get lost","got lost"],"なくし":["lose","lost"],"つかえ":["be able to use","was able to use"],"はなせ":["be able to speak","was able to speak"]};
+var VEND = [["ませんでした", function(b, p, m){ return "didn't " + b + " (past negative of " + m + ")"; }],["ましょうか", function(b){ return "shall we " + b + "?"; }],["ませんか", function(b){ return "won't you " + b + "? (an invitation)"; }],["ましたか", function(b){ return "did you " + b + "?"; }],["ますか", function(b){ return "do you / will you " + b + "?"; }],["ましょう", function(b){ return "let's " + b; }],["ました", function(b, p, m){ return p + " (past of " + m + ")"; }],["ません", function(b, p, m){ return "don't " + b + " (negative of " + m + ")"; }],["ます", function(b){ return b + " (polite form)"; }],["たい", function(b){ return "want to " + b; }]];
+var PGLOSS = {"は":"topic marker (read wa): \"as for\"","が":"subject marker; also marks what you like, want, have or understand","を":"object marker (read o)","に":"to, at, in: destination, time, or where something is","へ":"toward (read e)","で":"at (place of action); by, with, in (means)","と":"and; with","も":"also, too","の":"of, 's: links two nouns","か":"question marker","ね":"isn't it? (seeks agreement)","よ":"emphasis: you know","から":"from; because","まで":"until, as far as","や":"and (things like)","だけ":"only, just","けど":"but","より":"than"};
+var GLOSS = {"おはよう":"good morning","ございます":"makes the phrase polite","ごめんなさい":"I'm sorry","おねがいします":"please (I ask of you)","もう":"more; with いちど, once more","いちど":"one time, once","ゆっくり":"slowly","です":"is, am, are (polite)","じゃあ":"well then","また":"again","ごちそうさま":"thanks for the meal","でした":"was (polite past of です)","ケントン":"Kenton (your name)","まだまだ":"still a long way to go (modest)","たなか":"Tanaka (a surname)","じょうず":"skilled, good at","ですね":"is ..., isn't it? (です + ね)","おばさん":"aunt","おばあさん":"grandmother","ここ":"here","こうこう":"high school","きて":"come (て form of きます)","きって":"cut (て form)","まって":"wait (て form of まちます)","おなまえ":"your name (polite お)","なん":"what","ですか":"is it ...? (です + question か)","おしごと":"your job (polite お)","なんさい":"how old","そう":"so, that way","たなかさん":"Mr or Ms Tanaka","なに":"what","いち":"one","さん":"three","よん":"four","ご":"five","ろく":"six","なな":"seven","はち":"eight","はっぴゃく":"800","せん":"1,000","さんぜん":"3,000","はっせん":"8,000","さい":"years old","じゃ":"with ありません: is not","えん":"yen","にせん":"2,000","きょうし":"teacher","ごひゃく":"500","にじゅう":"20","ふたり":"two people","おなじ":"same","もの":"thing","ぬき":"without, leaving out","みて":"look, see (て form of みます)","いる":"be doing (after a て form)","やすい":"cheap","もちかえり":"takeaway","たかい":"expensive; tall","ひとつ":"one (thing)","ふたつ":"two (things)","みっつ":"three (things)","よっつ":"four (things)","いつつ":"five (things)","ひとり":"one person","さんにん":"three people","いらっしゃいませ":"welcome (said by staff)","なんめいさま":"how many people (honorific)","こちら":"this way, here (polite)","かしこまりました":"certainly (said by staff)","すし":"sushi","おみやげ":"souvenir","ほしい":"want (a thing)","この":"this (before a noun)","しぶや":"Shibuya (a district of Tokyo)","なんじ":"what time","あるいて":"on foot, walking (て form of あるきます)","なんぷん":"how many minutes","ちかい":"near","みち":"road, way","じゅうしょ":"address","なんばんせん":"which platform","そこ":"there (near you)","あそこ":"over there","まえ":"in front; before","となり":"next to","しちじ":"7 o'clock","はん":"half past","とうきょう":"Tokyo","くじ":"9 o'clock","いって":"て form: go (from いきます) or say (from いいます)","ごふん":"five minutes","ぐらい":"about, roughly","きょうと":"Kyoto","さんばんせん":"platform 3","じゅうじ":"10 o'clock","はじめて":"for the first time","たべもの":"food","どう":"how","でしたか":"was it ...? (でした + question か)","たのしかった":"was fun (past of たのしい)","おげんき":"well, healthy (polite, about the other person)","あつい":"hot (weather)","すき":"liked; like","ぜんぜん":"(not) at all, with a negative","さむい":"cold (weather)","たかくなかった":"wasn't expensive (past negative of たかい)","まいにち":"every day","あまり":"(not) much, with a negative","おもしろかった":"was interesting (past of おもしろい)","うち":"home, my place","だいすき":"love, like a lot","ときどき":"sometimes","おいしかった":"was delicious (past of おいしい)","たかくない":"not expensive (negative of たかい)","よかった":"was good (past of いい)","おさけ":"alcohol, sake","とって":"take (て form of とります)","みせて":"show (て form of みせます)","おしえて":"tell, teach (て form of おしえます)","てつだって":"help (て form of てつだいます)","こうかん":"exchange, swap","かいて":"write (て form of かきます)","して":"do (て form of します)","すわって":"sit (て form of すわります)","へえ":"oh, wow","ろくじ":"6 o'clock","たべて":"eat (て form of たべます)","かって":"buy (て form of かいます)","のんで":"drink (て form of のみます)","よんで":"て form: read (from よみます) or call (from よびます)","きいて":"listen, ask (て form of ききます)","はなして":"speak (て form of はなします)","ほんとう":"really, true","なるほど":"I see, that makes sense","えっと":"um","あのう":"um, excuse me","ぐあい":"condition, how you feel","わるい":"bad","おせわ":"care, help received","かいもの":"shopping","どういう":"what kind of","よにん":"four people","ぜひ":"by all means, I'd love to","まだ":"still, not yet","あ":"oh","あの":"that (before a noun, over there)","ひと":"person","おくに":"your country (polite お)","ケントンさん":"Kenton, with さん","おみず":"water (polite お)","あさごはん":"breakfast","ほん":"book","じゅういちじ":"11 o'clock","てんき":"weather","ねこ":"cat","へや":"room","どんな":"what kind of","あたま":"head","ごじ":"5 o'clock","はやい":"fast; early","ですよ":"is ..., you know (です + よ)",
+"はなせますか":"can you speak ...?","つかえますか":"can I use ...?","ありますか":"is there ...? do you have ...?","あります":"there is; (I) have","いりません":"don't need","ちがいます":"that's wrong; it's different","わかりません":"don't understand; don't know","わかります":"understand","わかりました":"understood, got it","みます":"see, watch (polite form)","みません":"don't watch, don't see (negative of みます)","みました":"watched, saw (past of みます)","みませんか":"won't you watch ...? (an invitation)","じゃ":"is not: the first half of じゃ ありません","います":"am ...ing (after a て form); there is (people, animals)","ありません":"there isn't; with じゃ: is not","ください":"please; please give me","なります":"become","なりました":"became; with おせわ に: thank you for your help"};
+var AUTOG = null;
+function glossOf(t, prev, next){
+  if (!AUTOG){ AUTOG = {}; DAYS.forEach(function(d){ d.words.forEach(function(x){ var p = x.split("|"); if (!/[\s\/～]/.test(p[0])) AUTOG[p[0]] = p[2]; }); }); KANA_H.concat(KANA_K).forEach(function(w){ if (!AUTOG[w[0]]) AUTOG[w[0]] = w[1]; }); }
+  var nums = {"いち":1,"さん":1,"よん":1,"ご":1,"ろく":1};
+  if (t === "に" && (nums[prev] || nums[next])) return "two";
+  if (GLOSS[t]) return GLOSS[t];
+  if (PGLOSS[t]) return PGLOSS[t];
+  if (AUTOG[t]) return AUTOG[t];
+  for (var i = 0; i < VEND.length; i++){ var e = VEND[i][0]; var st = t.slice(0, -e.length); if (t.length > e.length && t.slice(-e.length) === e && VSTEM[st]) return VEND[i][1](VSTEM[st][0].split(", ")[0], VSTEM[st][1].split(", ")[0], st + "ます"); }
+  return null;
+}
+function tokensOf(text){ return text.split(/[\s　、。！？…\/―]+/).map(function(t){ return t.replace(/[^ぁ-ゖァ-ヺー]/g, ""); }).filter(Boolean); }
+function breakdown(text, label){
+  var toks = tokensOf(text); if (toks.length < 2) return null;
+  var box = h("div", {class:"bd"}), n = 0; box.appendChild(h("b", {text:label}));
+  toks.forEach(function(t, i){ var g = glossOf(t, toks[i - 1], toks[i + 1]); if (!g) return; n++; box.appendChild(h("div", {class:"bd-row"}, h("span", {class:"bd-j", lang:"ja", text:t}), h("span", {class:"bd-e", text:g}))); });
+  return n >= 2 ? box : null;
+}
 /* ---------- mastery: spaced repetition over every item ---------- */
 var srs = load("jp7:srs", {});
 function migrateIds(){ var old = "\u30DE\u30A4\u30AF", k, n, changed = false; for (k in srs) if (k.indexOf(old) >= 0){ n = k.split(old).join("\u30B1\u30F3\u30C8\u30F3"); if (!srs[n] || (srs[k].u || 0) > (srs[n].u || 0)) srs[n] = srs[k]; delete srs[k]; changed = true; } return changed; }
@@ -973,10 +999,29 @@ function paceKey(){ return INTERVALS[prefs.pace] ? prefs.pace : "fast"; }
 var TYPE_NAME = {v:"Vocabulary", s:"Sentence", k:"Sign", r:"Kana word", c:"Single kana"};
 var QLABEL = {m:"Choose the meaning", p:"Type it in Japanese (romaji or kana)", r:"Type the reading in romaji"};
 function addItem(o){ if (BYID[o.id]) return; ITEMS.push(o); BYID[o.id] = o; }
+var BLOCKS = null;
+function blockWords(d){
+  if (!BLOCKS){
+    BLOCKS = {}; var have = {};
+    DAYS.forEach(function(x){ x.words.forEach(function(w){ tokensOf(w.split("|")[0]).forEach(function(t){ have[t] = 1; }); }); x.phrases.forEach(function(w){ var tk = tokensOf(w.split("|")[0]); if (tk.length === 1) have[tk[0]] = 1; }); });
+    DAYS.forEach(function(x){
+      var list = BLOCKS[x.n] = [], src = x.phrases.map(function(p){ return p.split("|")[0]; }).concat(x.drills.map(function(p){ return p.split("|")[1]; }));
+      src.forEach(function(sn){ var tk = tokensOf(sn); tk.forEach(function(t, i){
+        if (have[t] || /さん$/.test(t) && t !== "さん" || t === "\u30B1\u30F3\u30C8\u30F3") return;
+        var g = glossOf(t, tk[i - 1], tk[i + 1]); if (!g) return;
+        have[t] = 1; list.push({kana:t, en:g});
+      }); });
+    });
+  }
+  return BLOCKS[d.n];
+}
 (function buildItems(){
   DAYS.forEach(function(d){
-    d.words.concat(d.phrases).forEach(function(s){ var it = parse(s, true);
-      addItem({id:"v:" + it.kana, type:"v", sec:"d" + d.n, front:it.kana, kana:it.kana, kanji:it.kanji, en:it.en, say:it.say, note:it.note, ex:it.ex, exEn:it.exEn, qs:["m","p"]}); });
+    var addV = function(s){ var it = parse(s, true);
+      addItem({id:"v:" + it.kana, type:"v", sec:"d" + d.n, front:it.kana, kana:it.kana, kanji:it.kanji, en:it.en, say:it.say, note:it.note, ex:it.ex, exEn:it.exEn, qs:["m","p"]}); };
+    d.words.forEach(addV);
+    blockWords(d).forEach(function(b){ addItem({id:"w:" + b.kana, type:"v", sec:"d" + d.n, front:b.kana, kana:b.kana, kanji:"", en:b.en, say:b.kana, block:true, qs:["m","p"]}); });
+    d.phrases.forEach(addV);
     d.drills.forEach(function(s, i){ var p = s.split("|");
       addItem({id:"s:" + d.n + ":" + i, type:"s", sec:"d" + d.n, front:p[0], kana:p[1], kanji:p[2] || "", en:p[0], say:p[2] || p[1], qs:["p"]}); });
   });
@@ -1036,30 +1081,6 @@ function gradeTyped(it, q, raw){
   return best <= tol ? {ok:true, near:true} : {ok:false};
 }
 
-/* ---------- sentence breakdown: a gloss for every word ---------- */
-var VSTEM = {"たべ":"eat","のみ":"drink","み":"see, watch","し":"do","かい":"buy","あい":"meet","はなし":"speak","きき":"listen, ask","よみ":"read","ね":"sleep","おき":"get up","はたらき":"work","いき":"go","き":"come","かえり":"go back","のり":"get on, ride","おり":"get off","あるき":"walk","まがり":"turn","おしえ":"tell, teach","みせ":"show","まち":"wait","とり":"take","すわり":"sit","かき":"write","いい":"say","てつだい":"help","わかり":"understand","あり":"exist, there is, have","い":"be, exist (people, animals)","いり":"need","ちがい":"differ, be wrong","なり":"become","がんばり":"do one's best","まよい":"get lost","なくし":"lose","つかえ":"can use","はなせ":"can speak"};
-var VEND = [["ませんでした","polite past negative: didn't"],["ましょうか","shall we / shall I?"],["ませんか","won't you? (an invitation)"],["ましたか","polite past question: did ...?"],["ますか","polite question: do / will ...?"],["ましょう","let's"],["ました","polite past: did"],["ません","polite negative: don't / won't"],["ます","polite present or future"],["たい","want to"]];
-var PGLOSS = {"は":"topic marker (read wa): \"as for\"","が":"subject marker; also marks what you like, want, have or understand","を":"object marker (read o)","に":"to, at, in: destination, time, or where something is","へ":"toward (read e)","で":"at (place of action); by, with, in (means)","と":"and; with","も":"also, too","の":"of, 's: links two nouns","か":"question marker","ね":"isn't it? (seeks agreement)","よ":"emphasis: you know","から":"from; because","まで":"until, as far as","や":"and (things like)","だけ":"only, just","けど":"but","より":"than"};
-var GLOSS = {"おはよう":"good morning","ございます":"makes the phrase polite","ごめんなさい":"I'm sorry","おねがいします":"please (I ask of you)","もう":"more; with いちど, once more","いちど":"one time, once","ゆっくり":"slowly","です":"is, am, are (polite)","じゃあ":"well then","また":"again","ごちそうさま":"thanks for the meal","でした":"was (polite past of です)","ケントン":"Kenton (your name)","まだまだ":"still a long way to go (modest)","たなか":"Tanaka (a surname)","じょうず":"skilled, good at","ですね":"is ..., isn't it? (です + ね)","おばさん":"aunt","おばあさん":"grandmother","ここ":"here","こうこう":"high school","きて":"come (て form of きます)","きって":"cut (て form)","まって":"wait (て form of まちます)","おなまえ":"your name (polite お)","なん":"what","ですか":"is it ...? (です + question か)","おしごと":"your job (polite お)","なんさい":"how old","そう":"so, that way","たなかさん":"Mr or Ms Tanaka","なに":"what","いち":"one","さん":"three","よん":"four","ご":"five","ろく":"six","なな":"seven","はち":"eight","はっぴゃく":"800","せん":"1,000","さんぜん":"3,000","はっせん":"8,000","さい":"years old","じゃ":"with ありません: is not","えん":"yen","にせん":"2,000","きょうし":"teacher","ごひゃく":"500","にじゅう":"20","ふたり":"two people","おなじ":"same","もの":"thing","ぬき":"without, leaving out","みて":"look, see (て form of みます)","いる":"be doing (after a て form)","やすい":"cheap","もちかえり":"takeaway","たかい":"expensive; tall","ひとつ":"one (thing)","ふたつ":"two (things)","みっつ":"three (things)","よっつ":"four (things)","いつつ":"five (things)","ひとり":"one person","さんにん":"three people","いらっしゃいませ":"welcome (said by staff)","なんめいさま":"how many people (honorific)","こちら":"this way, here (polite)","かしこまりました":"certainly (said by staff)","すし":"sushi","おみやげ":"souvenir","ほしい":"want (a thing)","この":"this (before a noun)","しぶや":"Shibuya (a district of Tokyo)","なんじ":"what time","あるいて":"on foot, walking (て form of あるきます)","なんぷん":"how many minutes","ちかい":"near","みち":"road, way","じゅうしょ":"address","なんばんせん":"which platform","そこ":"there (near you)","あそこ":"over there","まえ":"in front; before","となり":"next to","しちじ":"7 o'clock","はん":"half past","とうきょう":"Tokyo","くじ":"9 o'clock","いって":"て form: go (from いきます) or say (from いいます)","ごふん":"five minutes","ぐらい":"about, roughly","きょうと":"Kyoto","さんばんせん":"platform 3","じゅうじ":"10 o'clock","はじめて":"for the first time","たべもの":"food","どう":"how","でしたか":"was it ...? (でした + question か)","たのしかった":"was fun (past of たのしい)","おげんき":"well, healthy (polite, about the other person)","あつい":"hot (weather)","すき":"liked; like","ぜんぜん":"(not) at all, with a negative","さむい":"cold (weather)","たかくなかった":"wasn't expensive (past negative of たかい)","まいにち":"every day","あまり":"(not) much, with a negative","おもしろかった":"was interesting (past of おもしろい)","うち":"home, my place","だいすき":"love, like a lot","ときどき":"sometimes","おいしかった":"was delicious (past of おいしい)","たかくない":"not expensive (negative of たかい)","よかった":"was good (past of いい)","おさけ":"alcohol, sake","とって":"take (て form of とります)","みせて":"show (て form of みせます)","おしえて":"tell, teach (て form of おしえます)","てつだって":"help (て form of てつだいます)","こうかん":"exchange, swap","かいて":"write (て form of かきます)","して":"do (て form of します)","すわって":"sit (て form of すわります)","へえ":"oh, wow","ろくじ":"6 o'clock","たべて":"eat (て form of たべます)","かって":"buy (て form of かいます)","のんで":"drink (て form of のみます)","よんで":"て form: read (from よみます) or call (from よびます)","きいて":"listen, ask (て form of ききます)","はなして":"speak (て form of はなします)","ほんとう":"really, true","なるほど":"I see, that makes sense","えっと":"um","あのう":"um, excuse me","ぐあい":"condition, how you feel","わるい":"bad","おせわ":"care, help received","かいもの":"shopping","どういう":"what kind of","よにん":"four people","ぜひ":"by all means, I'd love to","まだ":"still, not yet","あ":"oh","あの":"that (before a noun, over there)","ひと":"person","おくに":"your country (polite お)","ケントンさん":"Kenton, with さん","おみず":"water (polite お)","あさごはん":"breakfast","ほん":"book","じゅういちじ":"11 o'clock","てんき":"weather","ねこ":"cat","へや":"room","どんな":"what kind of","あたま":"head","ごじ":"5 o'clock","はやい":"fast; early","ですよ":"is ..., you know (です + よ)",
-"います":"am ...ing (after a て form); there is (people, animals)","ありません":"there isn't; with じゃ: is not","ください":"please; please give me","なります":"become","なりました":"became; with おせわ に: thank you for your help"};
-var AUTOG = null;
-function glossOf(t, prev, next){
-  if (!AUTOG){ AUTOG = {}; DAYS.forEach(function(d){ d.words.forEach(function(x){ var p = x.split("|"); if (!/[\s\/～]/.test(p[0])) AUTOG[p[0]] = p[2]; }); }); KANA_H.concat(KANA_K).forEach(function(w){ if (!AUTOG[w[0]]) AUTOG[w[0]] = w[1]; }); }
-  var nums = {"いち":1,"さん":1,"よん":1,"ご":1,"ろく":1};
-  if (t === "に" && (nums[prev] || nums[next])) return "two";
-  if (GLOSS[t]) return GLOSS[t];
-  if (PGLOSS[t]) return PGLOSS[t];
-  if (AUTOG[t]) return AUTOG[t];
-  for (var i = 0; i < VEND.length; i++){ var e = VEND[i][0]; if (t.length > e.length && t.slice(-e.length) === e && VSTEM[t.slice(0, -e.length)]) return VSTEM[t.slice(0, -e.length)] + " (" + VEND[i][1] + ")"; }
-  return null;
-}
-function tokensOf(text){ return text.split(/[\s　、。！？…\/―]+/).map(function(t){ return t.replace(/[^ぁ-ゖァ-ヺー]/g, ""); }).filter(Boolean); }
-function breakdown(text, label){
-  var toks = tokensOf(text); if (toks.length < 2) return null;
-  var box = h("div", {class:"bd"}), n = 0; box.appendChild(h("b", {text:label}));
-  toks.forEach(function(t, i){ var g = glossOf(t, toks[i - 1], toks[i + 1]); if (!g) return; n++; box.appendChild(h("div", {class:"bd-row"}, h("span", {class:"bd-j", lang:"ja", text:t}), h("span", {class:"bd-e", text:g}))); });
-  return n >= 2 ? box : null;
-}
 /* ----- session engine: lessons and reviews ----- */
 var rv = null;
 function startSession(mode, items, more){

@@ -144,6 +144,8 @@ body.hide-en .row:not(.shown) .extra,body.hide-jp .row:not(.shown) .extra{filter
 .mc-b{display:flex;gap:12px;align-items:center;text-align:left;min-height:48px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:15.5px}
 .mc-n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:13px;font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
+.mc-b:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+@media (hover:none){.kbd-hint{display:none}}
 .kgrid-wrap{display:flex;flex-direction:column;gap:8px}
 .kgrid-label{font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.04em;margin-top:4px}
 .kgrid{display:grid;gap:6px}
@@ -898,7 +900,7 @@ function viewKana(){
       function answer(ok){
         kq.answered = true; kq.ok = ok; kq.typed = inp.value; kq.total++; kq.prevStreak = kq.streak;
         if (ok){ kq.right++; kq.streak++; if (kq.streak > (prefs.kanaBest || 0)){ prefs.kanaBest = kq.streak; save("jp7:prefs", prefs); } }
-        else { kq.streak = 0; kq.queue.splice(Math.min(4, kq.queue.length), 0, w); }
+        else { kq.streak = 0; kq.queue.splice(Math.min(10 + Math.floor(Math.random() * 5), kq.queue.length), 0, w); }
         setScore(); draw(true);
       }
       form.addEventListener("submit", function(e){ e.preventDefault(); if (!inp.value.trim()) return; var nv = normRoma(inp.value); answer(w[3] ? w[3].some(function(a){ return normRoma(a) === nv; }) : nv === normRoma(expect)); });
@@ -928,7 +930,7 @@ function viewKana(){
     h("li", {text:"Either spelling style works: shi or si, chi or ti, tsu or tu, fu or hu, ji or zi, sha or sya."}),
     h("li", {text:"Type long vowels as written. おう is ou and えい is ei. The katakana bar ー repeats the vowel before it, so コーヒー is koohii."}),
     h("li", {text:"Small っ or ッ doubles the next consonant: きっぷ is kippu."}),
-    h("li", {text:"Capitals, spaces and hyphens are ignored. A missed word comes back a few words later."}))))); 
+    h("li", {text:"Capitals, spaces and hyphens are ignored. A missed word comes back ten or more words later."}))))); 
   return m;
 }
 
@@ -1050,9 +1052,9 @@ function mcOptions(it){
 }
 function rvNext(){
   var a = rv.answered, cur = rv.cur, st = rv.st[cur.it.id];
-  rv.asked++; rv.last = cur.it.id;
+  rv.asked++; rv.last = cur.it.id; rv.recent = (rv.recent || []).concat([cur.it.id]).slice(-5);
   if (a.ok){ rv.right++; st.left.splice(st.left.indexOf(cur.q), 1); if (!st.left.length) finishItem(cur.it, st); }
-  else { st.wrong++; rv.queue.splice(Math.min(rv.queue.length, 2 + Math.floor(Math.random() * 3)), 0, cur); }
+  else { st.wrong++; rv.queue.splice(Math.min(rv.queue.length, 8 + Math.floor(Math.random() * 5)), 0, cur); }
   rv.cur = null; rv.answered = null; rvRender();
 }
 function rvRender(){
@@ -1071,7 +1073,9 @@ function rvRender(){
   cnt.textContent = rv.done + " of " + rv.items.length + " items done";
   if (!rv.cur){
     if (!rv.queue.length){ rvSummary(mid, bot); return; }
-    var pick = 0; for (i = 0; i < rv.queue.length; i++) if (rv.queue[i].it.id !== rv.last){ pick = i; break; }
+    var pick = -1, recent = rv.recent || [];
+    for (i = 0; i < rv.queue.length; i++) if (recent.indexOf(rv.queue[i].it.id) < 0){ pick = i; break; }
+    if (pick < 0){ var best = -1; for (i = 0; i < rv.queue.length; i++){ var age = recent.length - recent.lastIndexOf(rv.queue[i].it.id); if (age > best){ best = age; pick = i; } } }
     rv.cur = rv.queue.splice(pick, 1)[0];
   }
   var it = rv.cur.it, q = rv.cur.q;
@@ -1103,6 +1107,7 @@ function rvRender(){
       list.appendChild(b);
     });
     bot.appendChild(list);
+    bot.appendChild(h("p", {class:"note wide kbd-hint", text:"Keyboard: press 1 to 4, or use the arrow keys and Enter."}));
   } else {
     var inp = h("input", {type:"text", id:"rv-answer", class:"kq-in", autocomplete:"off", autocapitalize:"none", autocorrect:"off", spellcheck:"false", placeholder: q === "r" ? "romaji" : "romaji or kana", "aria-label":"Your answer"});
     var form = h("form", {class:"kq-form wide"}, inp, h("button", {class:"btn", type:"submit", text:"Check"}));
@@ -1131,7 +1136,12 @@ document.getElementById("rvClose").addEventListener("click", closeRv);
 document.addEventListener("keydown", function(e){
   if (!rv) return;
   if (e.key === "Escape") { closeRv(); return; }
-  if (rv.phase === "quiz" && rv.cur && !rv.answered && rv.cur.q === "m" && /^[1-4]$/.test(e.key)){ var bs = document.querySelectorAll("#rvBot .mc-b"); if (bs[+e.key - 1]) bs[+e.key - 1].click(); }
+  if (rv.phase === "quiz" && rv.cur && !rv.answered && rv.cur.q === "m" && !e.ctrlKey && !e.metaKey && !e.altKey){
+    var bs = Array.prototype.slice.call(document.querySelectorAll("#rvBot .mc-b")), k = e.key.toLowerCase(), n = /^[1-4]$/.test(k) ? +k - 1 : "abcd".indexOf(k.length === 1 ? k : "?");
+    if (e.code && /^Numpad[1-4]$/.test(e.code)) n = +e.code.slice(-1) - 1;
+    if (n >= 0 && bs[n]){ e.preventDefault(); bs[n].click(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); var at = bs.indexOf(document.activeElement), to = e.key === "ArrowDown" ? (at + 1) % bs.length : (at <= 0 ? bs.length - 1 : at - 1); if (bs[to]) bs[to].focus(); }
+  }
 });
 
 /* ----- kana mastery dashboard (Kana tab) ----- */

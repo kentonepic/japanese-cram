@@ -144,6 +144,7 @@ body.hide-en .row:not(.shown) .extra,body.hide-jp .row:not(.shown) .extra{filter
 .mc-b{display:flex;gap:12px;align-items:center;text-align:left;min-height:48px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:15.5px}
 .mc-n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:13px;font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
+.btn.rm{border-color:var(--line);color:var(--muted);font-weight:500;font-size:13.5px;min-height:38px}
 .mc-b:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
 @media (hover:none){.kbd-hint{display:none}}
 .kgrid-wrap{display:flex;flex-direction:column;gap:8px}
@@ -1077,7 +1078,8 @@ function blockWords(d){
   KANA_H.concat(KANA_K).forEach(function(w){ addItem({id:"r:" + w[0], type:"r", sec:"kana", front:w[0], kana:w[0], kanji:"", en:w[1], say:w[0], roma:w[2], qs:["r"]}); });
   KCHARS.forEach(function(c){ addItem({id:"c:" + c.ch, type:"c", sec: c.kata ? "kata" : "hira", front:c.ch, kana:c.ch, kanji:"", en: c.kata ? "katakana" : "hiragana", say:c.ch, roma:c.roma, alts:c.alts, qs:["r"]}); });
 })();
-function active(it){ return !(prefs.noKana && it.type === "r") && !(prefs.noChars && it.type === "c"); }
+function isRemoved(it){ var e = srs[it.id]; return !!e && e.s === -1; }
+function active(it){ return !isRemoved(it) && !(prefs.noKana && it.type === "r") && !(prefs.noChars && it.type === "c"); }
 function stageOf(it){ return srs[it.id] ? srs[it.id].s : 0; }
 function dueItems(now){ return ITEMS.filter(function(it){ var e = srs[it.id]; return active(it) && e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
 function aheadItems(filter){ var now = Date.now(); return ITEMS.filter(function(it){ var e = srs[it.id]; return active(it) && e && e.s >= 1 && e.s < 9 && e.due > now && (!filter || filter(it)); }).sort(function(a, b){ return srs[a.id].due - srs[b.id].due; }); }
@@ -1087,7 +1089,7 @@ function aheadButton(filter){
   if (!n) b.disabled = true; b.addEventListener("click", function(){ startAhead(filter); });
   return h("div", {style:"display:flex;flex-direction:column;gap:6px"}, b, h("p", {class:"note", text:"Reviews up to 20 learned items early, soonest first. An item at least halfway to its next review counts as a real review. Earlier than that is practice: a correct answer leaves it where it is, and a miss still drops it back."}));
 }
-function lessonItems(sec){ return ITEMS.filter(function(it){ return active(it) && !srs[it.id] && (!sec || it.sec === sec); }); }
+function lessonItems(sec){ return ITEMS.filter(function(it){ return active(it) && stageOf(it) === 0 && (!sec || it.sec === sec); }); }
 function schedule(it, stage){
   var e = srs[it.id] || (srs[it.id] = {s:0, c:0, w:0});
   e.u = Date.now(); e.s = stage; e.due = stage >= 9 ? 0 : Date.now() + INTERVALS[paceKey()][stage - 1] * 3600000;
@@ -1171,6 +1173,20 @@ function mcOptions(it){
   shuffle(pool).forEach(function(o){ if (opts.length < 3 && !seen[o.en]){ seen[o.en] = 1; opts.push(o.en); } });
   opts.push(it.en); return shuffle(opts);
 }
+function removeButton(it){
+  var armed = false, b = h("button", {class:"btn ghost wide rm", type:"button", text:"Remove this card from mastery"});
+  b.addEventListener("click", function(){
+    if (!armed){ armed = true; b.textContent = "Press again to remove it for good"; return; }
+    var e = srs[it.id] || (srs[it.id] = {c:0, w:0}); e.s = -1; e.u = Date.now(); e.due = 0; save("jp7:srs", srs);
+    rv.queue = rv.queue.filter(function(x){ return x.it !== it; });
+    var at = rv.items.indexOf(it); rv.items = rv.items.filter(function(x){ return x !== it; }); delete rv.st[it.id];
+    if (rv.cur && rv.cur.it === it){ rv.cur = null; rv.answered = null; }
+    if (!rv.items.length){ closeRv(); return; }
+    if (rv.phase === "teach"){ if (at >= 0 && at < rv.ti) rv.ti--; if (rv.ti >= rv.items.length){ rv.ti = rv.items.length - 1; } }
+    rvRender();
+  });
+  return b;
+}
 function rvNext(){
   var a = rv.answered, cur = rv.cur, st = rv.st[cur.it.id];
   rv.asked++; rv.last = cur.it.id; rv.recent = (rv.recent || []).concat([cur.it.id]).slice(-5);
@@ -1188,7 +1204,7 @@ function rvRender(){
     back.addEventListener("click", function(){ rv.ti--; rvRender(); });
     var fwd = h("button", {class:"btn", type:"button", text: rv.ti === rv.items.length - 1 ? "Start the quiz" : "Next"});
     fwd.addEventListener("click", function(){ if (rv.ti === rv.items.length - 1) rv.phase = "quiz"; else rv.ti++; rvRender(); });
-    bot.appendChild(back); bot.appendChild(fwd); try { fwd.focus(); } catch(e){}
+    bot.appendChild(back); bot.appendChild(fwd); bot.appendChild(removeButton(rv.items[rv.ti])); try { fwd.focus(); } catch(e){}
     return;
   }
   cnt.textContent = rv.done + " of " + rv.items.length + " items done";
@@ -1205,10 +1221,11 @@ function rvRender(){
     var banner = h("div", {class:"rv-res " + (a.ok ? "ok" : "no"), text: a.ok ? (a.near ? "Accepted with a small typo. Check the spelling below." : "Correct") : (a.typed ? "Not correct. You answered “" + a.typed + "”" : "Not correct")});
     mid.appendChild(infoCard(it, banner));
     var next = h("button", {class:"btn wide", type:"button", text:"Next"}); next.addEventListener("click", rvNext); bot.appendChild(next);
-    if (!a.ok && q !== "m" && a.typed){
-      var ov = h("button", {class:"btn ghost wide", type:"button", text:"My answer was also right"});
+    if (!a.ok && (a.typed || q === "m")){
+      var ov = h("button", {class:"btn ghost wide", type:"button", text: q === "m" ? "I knew it: count as correct" : "My answer was also right"});
       ov.addEventListener("click", function(){ rv.answered.ok = true; rvNext(); }); bot.appendChild(ov);
     }
+    bot.appendChild(removeButton(it));
     try { next.focus(); } catch(e){}
     return;
   }
@@ -1283,7 +1300,7 @@ function kanaGrid(kata, info){
       if (!c){ g.appendChild(h("span", {class:"kcell blank", "aria-hidden":"true"})); return; }
       var it = BYID["c:" + c.ch], st = stageOf(it), gr = groupOfStage(st), e = srs[it.id];
       var b = h("button", {class:"kcell" + (gr ? " g-" + gr[0] : ""), type:"button", lang:"ja", "aria-label":c.ch + ", " + c.roma + ", " + STAGES[st], text:c.ch});
-      b.addEventListener("click", function(){ info.textContent = c.ch + "  " + c.roma + "  ·  " + STAGES[st] + (e && st < 9 ? "  ·  next review " + fmtIn(e.due - Date.now()) : ""); speakList([c.ch], null); });
+      b.addEventListener("click", function(){ info.textContent = c.ch + "  " + c.roma + "  ·  " + (STAGES[st] || "Removed") + (e && st < 9 && st > 0 ? "  ·  next review " + fmtIn(e.due - Date.now()) : ""); speakList([c.ch], null); });
       g.appendChild(b);
     });
     wrap.appendChild(h("div", {class:"kgrid-label", text:label})); wrap.appendChild(g);
@@ -1415,7 +1432,7 @@ PARTICLES.forEach(function(p){ var w = BYID["w:" + p[0]]; if (w){ w.note = p[3];
 SECNAME.part = "Particles"; TYPE_NAME.p = "Particle"; TYPE_NAME.f = "Fill the gap";
 QLABEL.b = "Type the missing particle (kana or romaji)";
 function partDue(){ var now = Date.now(); return PITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
-function partNew(){ return PITEMS.filter(function(it){ return !srs[it.id]; }); }
+function partNew(){ return PITEMS.filter(function(it){ return stageOf(it) === 0; }); }
 function partAhead(){ var now = Date.now(); return PITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due > now; }).sort(function(a, b){ return srs[a.id].due - srs[b.id].due; }); }
 function viewParticles(){
   var m = document.createDocumentFragment(), now = Date.now(), due = partDue(), less = partNew(), ahead = partAhead();
@@ -1511,6 +1528,8 @@ function viewMastery(){
   wipe.addEventListener("click", function(){ if (!armed){ armed = true; wipe.textContent = "Press again to erase all mastery progress"; return; } meta.resetAt = Date.now(); saveLocalOnly("jp7:meta", meta); srs = {}; save("jp7:srs", srs); route(true); });
   if (IN_CLAUDE) m.appendChild(section("Cloud save", null, cloudLine(), installSlot()));
   else m.appendChild(section("Sync between devices", null, ghSection()));
+  var gone = ITEMS.concat(PITEMS).filter(isRemoved);
+  if (gone.length){ var gl = h("div", {class:"card rows"}); gone.forEach(function(it){ var rb2 = h("button", {class:"btn small ghost", type:"button", text:"Restore"}); rb2.addEventListener("click", function(){ srs[it.id] = {s:0, c:0, w:0, u:Date.now(), due:0}; save("jp7:srs", srs); route(true); }); gl.appendChild(h("div", {class:"frow"}, h("span", null, h("span", {class:"jp", lang:"ja", style:"font-size:17px;display:block", text:it.type === "k" ? it.front : it.kana}), h("small", {style:"text-align:left;display:block;min-width:0", text:it.en})), rb2)); }); m.appendChild(section("Removed cards (" + gone.length + ")", null, h("p", {class:"note", text:"These never appear in lessons or reviews. Restore brings a card back as a new lesson."}), gl)); }
   m.appendChild(section("Save data", null, msg, h("div", {class:"btns"}, dl, cp), area, h("div", {class:"btns"}, file, rs), h("div", {class:"btns"}, wipe)));
   return m;
 }

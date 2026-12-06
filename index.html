@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>7-Day Japanese Cram</title>
+<script>try{var t=localStorage.getItem("jp7:theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Shippori+Mincho:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
@@ -40,6 +41,8 @@ p{margin:0}
 .brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .brand b{font-family:var(--f-display);font-size:18px;letter-spacing:.02em}
 .brand span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.brand-r{display:flex;align-items:center;gap:10px}
+.theme-btn{min-height:32px;padding:0 10px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;white-space:nowrap}
 .bar{height:4px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--good);width:0;transition:width .3s}
 .strip{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}
@@ -214,7 +217,7 @@ ul.rules{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;f
 <body>
 <header class="top">
   <div class="top-in">
-    <div class="brand"><b>7-Day Japanese Cram</b><span id="prog">0% done</span></div>
+    <div class="brand"><b>7-Day Japanese Cram</b><span class="brand-r"><span id="prog">0% done</span><button class="theme-btn" id="themeBtn" type="button" aria-label="Switch between light and dark mode">Dark mode</button></span></div>
     <div class="bar" aria-hidden="true"><i id="progbar"></i></div>
     <nav class="strip" id="strip" aria-label="Sections"></nav>
   </div>
@@ -1722,6 +1725,16 @@ if (!IN_CLAUDE){
   setInterval(function(){ if (!document.hidden && ghc.token) ghSync(); }, 180000);
 }
 
+/* ---------- light / dark mode ---------- */
+(function(){
+  var root = document.documentElement, btn = document.getElementById("themeBtn");
+  function isDark(){ var t = root.getAttribute("data-theme"); if (t === "dark") return true; if (t === "light") return false; return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); }
+  function label(){ btn.textContent = isDark() ? "Light mode" : "Dark mode"; }
+  btn.addEventListener("click", function(){ var next = isDark() ? "light" : "dark"; root.setAttribute("data-theme", next); try { localStorage.setItem("jp7:theme", next); } catch(e){} label(); });
+  label();
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", label); } catch(e){}
+  try { new MutationObserver(label).observe(root, {attributes:true, attributeFilter:["data-theme"]}); } catch(e){}
+})();
 /* ---------- routing ---------- */
 var VIEWS = [["plan","Plan"],["mastery","Mastery"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"],["particles","Particles"]]);
 function buildStrip(){

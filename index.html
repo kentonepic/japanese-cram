@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>7-Day Japanese Cram</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2a4b8d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Japanese Cram">
+<link rel="apple-touch-icon" href="icon-192.png">
 <script>try{var t=localStorage.getItem("jp7:theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1592,7 +1598,7 @@ function viewMastery(){
   var armed = false, wipe = h("button", {class:"btn again", type:"button", text:"Reset mastery progress"});
   wipe.addEventListener("click", function(){ if (!armed){ armed = true; wipe.textContent = "Press again to erase all mastery progress"; return; } meta.resetAt = Date.now(); saveLocalOnly("jp7:meta", meta); srs = {}; save("jp7:srs", srs); route(true); });
   if (IN_CLAUDE) m.appendChild(section("Cloud save", null, cloudLine(), installSlot()));
-  else m.appendChild(section("Sync between devices", null, ghSection()));
+  else { m.appendChild(section("Offline use", null, offlineLine(), h("p", {class:"note", text:"For an app icon, open the browser menu and choose Add to Home screen (phone) or Install (computer)."}))); m.appendChild(section("Sync between devices", null, ghSection())); }
   var gone = ITEMS.concat(PITEMS).filter(isRemoved);
   if (gone.length){ var gl = h("div", {class:"card rows"}); gone.forEach(function(it){ var rb2 = h("button", {class:"btn small ghost", type:"button", text:"Restore"}); rb2.addEventListener("click", function(){ srs[it.id] = {s:0, c:0, w:0, u:Date.now(), due:0}; save("jp7:srs", srs); route(true); }); gl.appendChild(h("div", {class:"frow"}, h("span", null, h("span", {class:"jp", lang:"ja", style:"font-size:17px;display:block", text:it.type === "k" ? it.front : it.kana}), h("small", {style:"text-align:left;display:block;min-width:0", text:it.en})), rb2)); }); m.appendChild(section("Removed cards (" + gone.length + ")", null, h("p", {class:"note", text:"These never appear in lessons or reviews. Restore brings a card back as a new lesson."}), gl)); }
   m.appendChild(section("Save data", null, msg, h("div", {class:"btns"}, dl, cp), area, h("div", {class:"btns"}, file, rs), h("div", {class:"btns"}, wipe)));
@@ -1787,6 +1793,22 @@ if (!IN_CLAUDE){
   setInterval(function(){ if (!document.hidden && ghc.token) ghSync(); }, 180000);
 }
 
+/* ---------- offline copy: a service worker keeps the app on this device ---------- */
+var offline = {state:"none"};
+var OFFLINE_TEXT = {
+  none:"Offline use needs the app's own web address. Open it there once while online and it will keep a copy on this device.",
+  setting:"Saving an offline copy of the app on this device.",
+  ready:"Offline ready. This device keeps a copy of the app, so it opens with no internet. Progress saves on the device and syncs when you are back online.",
+  failed:"This browser could not save an offline copy. The app still works while you are online."
+};
+function offlineLine(){ return h("p", {class:"note", id:"offline-status", text:OFFLINE_TEXT[offline.state] + (offline.state === "ready" && !navigator.onLine ? " You are offline right now." : "")}); }
+function setOffline(state){ offline.state = state; var e = document.getElementById("offline-status"); if (e && e.parentNode) e.parentNode.replaceChild(offlineLine(), e); }
+if (!IN_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")){
+  offline.state = navigator.serviceWorker.controller ? "ready" : "setting";
+  navigator.serviceWorker.register("sw.js").then(function(){ return navigator.serviceWorker.ready; }).then(function(){ setOffline("ready"); }, function(){ setOffline("failed"); });
+  window.addEventListener("online", function(){ setOffline(offline.state); if (ghc.token) ghSync(); });
+  window.addEventListener("offline", function(){ setOffline(offline.state); });
+}
 /* ---------- light / dark mode ---------- */
 (function(){
   var root = document.documentElement, btn = document.getElementById("themeBtn");

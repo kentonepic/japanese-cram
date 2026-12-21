@@ -181,6 +181,9 @@ body.hide-en .row:not(.shown) .extra,body.hide-jp .row:not(.shown) .extra{filter
 .vj{font-family:var(--f-jp);font-size:17px;font-weight:500;overflow-wrap:anywhere}
 .ve{font-size:13.5px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
 .kcell.lock,.kp-word.lock{opacity:.4}
+.kp-set{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+.kp-ctl{min-height:40px;width:88px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.rv-typed{font-size:17px;font-weight:500;overflow-wrap:anywhere}
 span.kcell{cursor:default}
 .kp-words{display:flex;flex-wrap:wrap;gap:6px}
 .kp-word{font-family:var(--f-jp);font-size:14.5px;padding:4px 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
@@ -701,7 +704,7 @@ function parse(s, withNote){ var p = s.split("|"), it = {kana:p[0], kanji:p[1]||
 function extra(it){
   if (!it.note && !it.ex) return null;
   var x = h("div", {class:"extra"});
-  if (it.note) x.appendChild(h("div", {class:"use"}, h("b", {text:"When to use: "}), it.note));
+  if (it.note) x.appendChild(h("div", {class:"use"}, h("b", {text:(it.noteLabel || "When to use") + ": "}), it.note));
   if (it.ex) x.appendChild(h("div", {class:"exl"}, h("b", {text:"Example"}), h("span", {class:"exj", lang:"ja", text:it.ex}), h("span", {class:"exe", text:it.exEn})));
   return x;
 }
@@ -1231,7 +1234,7 @@ function rvNext(){
   rv.asked++; rv.last = cur.it.id; rv.recent = (rv.recent || []).concat([cur.it.id]).slice(-5);
   if (a.ok){ rv.right++; st.left.splice(st.left.indexOf(cur.q), 1); if (!st.left.length) finishItem(cur.it, st); }
   else { st.wrong++; rv.queue.splice(Math.min(rv.queue.length, 8 + Math.floor(Math.random() * 5)), 0, cur); }
-  rv.cur = null; rv.answered = null; rvRender();
+  rv.cur = null; rv.answered = null; rv.showInfo = false; rvRender();
 }
 function rvRender(){
   var mid = document.getElementById("rvMid"), bot = document.getElementById("rvBot"), cnt = document.getElementById("rvCount"), i;
@@ -1243,7 +1246,7 @@ function rvRender(){
     back.addEventListener("click", function(){ rv.ti--; rvRender(); });
     var fwd = h("button", {class:"btn", type:"button", text: rv.ti === rv.items.length - 1 ? "Start the quiz" : "Next"});
     fwd.addEventListener("click", function(){ if (rv.ti === rv.items.length - 1) rv.phase = "quiz"; else rv.ti++; rvRender(); });
-    bot.appendChild(back); bot.appendChild(fwd); bot.appendChild(removeButton(rv.items[rv.ti])); try { fwd.focus(); } catch(e){}
+    bot.appendChild(back); bot.appendChild(fwd); if (!rv.kp0) bot.appendChild(removeButton(rv.items[rv.ti])); try { fwd.focus(); } catch(e){}
     return;
   }
   cnt.textContent = rv.done + " of " + rv.items.length + " items done";
@@ -1258,13 +1261,18 @@ function rvRender(){
   if (rv.answered){
     var a = rv.answered;
     var banner = h("div", {class:"rv-res " + (a.ok ? "ok" : "no"), text: a.ok ? (a.near ? "Accepted with a small typo. Check the spelling below." : "Correct") : (a.typed ? "Not correct. You answered “" + a.typed + "”" : "Not correct")});
-    mid.appendChild(infoCard(it, banner));
+    if (rv.kp0 && !rv.showInfo){
+      var slim = h("div", {class:"fc-card rv-card"}, banner, h("div", {class:"q-kind q-" + q, text:QLABEL[q]}), h("div", {class:"jp", lang:"ja", text:it.front}));
+      if (a.typed) slim.appendChild(h("div", {class:"rv-typed", text:a.typed}));
+      mid.appendChild(slim);
+    } else mid.appendChild(infoCard(it, banner));
     var next = h("button", {class:"btn wide", type:"button", text:"Next"}); next.addEventListener("click", rvNext); bot.appendChild(next);
-    if (!a.ok && (a.typed || q === "m")){
+    if (rv.kp0 && !rv.showInfo){ var inf = h("button", {class:"btn ghost wide", type:"button", id:"rv-info", text:"Show item info (F)"}); inf.addEventListener("click", function(){ rv.showInfo = true; rvRender(); }); bot.appendChild(inf); }
+    if (!rv.kp0 && !a.ok && (a.typed || q === "m")){
       var ov = h("button", {class:"btn ghost wide", type:"button", text: q === "m" ? "I knew it: count as correct" : "My answer was also right"});
       ov.addEventListener("click", function(){ rv.answered.ok = true; rvNext(); }); bot.appendChild(ov);
     }
-    bot.appendChild(removeButton(it));
+    if (!rv.kp0) bot.appendChild(removeButton(it));
     try { next.focus(); } catch(e){}
     return;
   }
@@ -1294,7 +1302,8 @@ function rvRender(){
     form.addEventListener("submit", function(e){ e.preventDefault(); var g = gradeTyped(it, q, inp.value); if (!g) return; g.typed = inp.value.trim(); rv.answered = g; rvRender(); });
     var idk = h("button", {class:"btn ghost wide", type:"button", text:"I don't know"});
     idk.addEventListener("click", function(){ rv.answered = {ok:false, typed:""}; rvRender(); });
-    bot.appendChild(form); bot.appendChild(idk);
+    bot.appendChild(form); if (!rv.kp0) bot.appendChild(idk);
+    if (rv.kp0 && rv.mode === "review" && !rv.wrapped && rv.queue.length > 10){ var wu = h("button", {class:"btn ghost wide rm", type:"button", text:"Wrap up (finish after 10 more)"}); wu.addEventListener("click", function(){ var keep = rv.queue.slice(0, 10), ids = {}; keep.forEach(function(x){ ids[x.it.id] = 1; }); ids[rv.cur.it.id] = 1; rv.queue = keep; rv.items = rv.items.filter(function(x){ return ids[x.id] || !rv.st[x.id].left.length; }); rv.wrapped = true; rvRender(); }); bot.appendChild(wu); }
     try { inp.focus(); } catch(e){}
   }
 }
@@ -1318,6 +1327,7 @@ function rvSummary(mid, bot){
 document.getElementById("rvClose").addEventListener("click", closeRv);
 document.addEventListener("keydown", function(e){
   if (!rv) return;
+  if (rv.kp0 && rv.answered && !rv.showInfo && (e.key === "f" || e.key === "F")){ e.preventDefault(); rv.showInfo = true; rvRender(); return; }
   if (e.key === "Escape") { closeRv(); return; }
   if (rv.phase === "quiz" && rv.cur && !rv.answered && rv.cur.q === "m" && !e.ctrlKey && !e.metaKey && !e.altKey){
     var bs = Array.prototype.slice.call(document.querySelectorAll("#rvBot .mc-b")), k = e.key.toLowerCase(), n = /^[1-4]$/.test(k) ? +k - 1 : "abcd".indexOf(k.length === 1 ? k : "?");
@@ -1548,6 +1558,37 @@ function viewVocab(){
   });
   return m;
 }
+/* original memory hooks for the 92 basic kana (shape plus sound) */
+var KP_MN = {
+"あ":"Look for a capital A in the crossed strokes at the top. A for あ.","い":"Two strokes standing side by side, like the letters i and i.","う":"A sideways U with a tick on top. U for う.","え":"An energetic runner in mid-stride with one arm up. Energetic starts with the e sound.","お":"A golf ball beside the flag: \"Oh, on the green!\"",
+"か":"A kite pulling on its line, with one loose string flying off to the right. Kite, ka.","き":"A key with two teeth across the top. Key, ki.","く":"A cuckoo's open beak. Cuckoo, ku.","け":"A keg lying beside its tap handle. Keg, ke.","こ":"The top and bottom edges of a coin. Coin, ko.",
+"さ":"A salmon leaping with its tail curled under. Salmon, sa.","し":"A fishing hook. She caught a fish: shi.","す":"A swing hanging from a bar, with a loop in the rope. Swing, su.","せ":"A mouth saying \"say\" with one big tooth. Say, se.","そ":"A zigzag of sewing thread. Sew, so.",
+"た":"A small t on the left and a small a on the right: ta.","ち":"A cheerleader bending forward with a pom-pom out front. Cheer, chi.","つ":"A tsunami wave curling over. Tsu.","て":"A capital T with a curved tail. T for te.","と":"A toe with a thorn stuck in the top. Toe, to.",
+"な":"A knot tied under a cross-shaped handle. Knot, na.","に":"A bent knee beside two lines of a shin guard. Knee, ni.","ぬ":"A tangle of new yarn with a little loop at the end. New, nu.","ね":"A net on a pole, with a loop at the end. Net, ne.","の":"A round nose drawn in one swirl. Nose, no.",
+"は":"A harp: a tall pillar and a frame with a curl. Harp, ha.","ひ":"A wide grin: hee-hee. Hi.","ふ":"Mount Fuji with wisps of cloud on each side. Fuji, fu.","へ":"A small hill. You sigh \"heh\" at the top. He.","ほ":"A hoe leaning on a fence with two rails. Hoe, ho.",
+"ま":"A mast with two yardarms and a coiled rope at the bottom. Mast, ma.","み":"A loop and a tail, like someone pointing at themselves: \"me?\" Mi.","む":"A cow's face from the side, saying moo. Mu.","め":"A knot of mesh. It is ぬ without the end loop. Mesh, me.","も":"A fishing hook with two worms: catch more. Mo.",
+"や":"A yak's head with a horn and an ear. Yak, ya.","ゆ":"A U-turn loop with a line through it. You-turn, yu.","よ":"A yo-yo hanging from a finger. Yo.",
+"ら":"A rabbit sitting up, with one ear on top. Rabbit, ra.","り":"Two reeds by a river, one short and one long. Reed, ri.","る":"A route that ends in a roundabout loop. Route, ru.","れ":"A red flag on a pole, the cloth flicking outward. Red, re.","ろ":"The same road as る, but with no loop: the road just ends. Road, ro.",
+"わ":"A wasp's body curving away from a stick. Wasp, wa.","を":"Someone wobbling at the edge of a pool: \"whoa!\" Written wo, usually said o.","ん":"The letter n written in a hurry.",
+"ア":"An axe with its blade at the top. Axe, a.","イ":"An easel standing on one leg. Easel, i.","ウ":"Hiragana う with sharp corners and a roof.","エ":"An elevator shaft: floor, ceiling and the cable between. Elevator, e.","オ":"An opera singer with one arm flung out. Opera, o.",
+"カ":"Hiragana か without its loose string.","キ":"Hiragana き without the bottom curve: just the key's teeth.","ク":"A cook's hat, tilted. Cook, ku.","ケ":"A letter K tipping over to the right. Ke.","コ":"Two corners of a box. Corner, ko.",
+"サ":"A saddle with stirrups hanging down. Saddle, sa.","シ":"The two short strokes are stacked one above the other, and the long stroke sweeps up. She smiles upward: shi.","ス":"A skier leaning into a turn. Ski, su.","セ":"Hiragana せ with sharp corners.","ソ":"One short stroke at the top, then a long sweep coming down. A needle and thread: sew, so.",
+"タ":"ク with one extra dash: a tarp pinned down. Tarp, ta.","チ":"A cheerleader with both arms out on one leg. Cheer, chi.","ツ":"The two short strokes sit side by side at the top, and the long stroke sweeps down. Drops falling from a tsunami: tsu.","テ":"A telephone pole with a crossbar and a wire. Telephone, te.","ト":"A totem pole with one arm. Totem, to.",
+"ナ":"A knife stuck through a board, making a cross. Knife, na.","ニ":"Two lines, like the kanji for two, which is read ni.","ヌ":"A noodle caught by a chopstick crossing it. Noodle, nu.","ネ":"A figure wearing a necktie, arms out. Necktie, ne.","ノ":"A single slash, like a nose in profile. No.",
+"ハ":"Two strokes leaning apart like a laughing mouth: ha!","ヒ":"The heel of a boot from the side. Heel, hi.","フ":"Half the outline of Mount Fuji. Fu.","ヘ":"The same hill as hiragana へ.","ホ":"A holy cross with a ray on each side. Holy, ho.",
+"マ":"A mama bird's beak pointing down. Ma.","ミ":"Three missiles flying in a row. Missile, mi.","ム":"An angular moose snout. Moo, mu.","メ":"An X scratched on metal. Metal, me.","モ":"Hiragana も drawn with straight lines.",
+"ヤ":"Hiragana や drawn with straighter lines.","ユ":"A hook standing on a base, like a U tipped on its side. Yu.","ヨ":"A backwards E, like three shelves of yoga mats. Yoga, yo.",
+"ラ":"A rack with a shelf on top. Rack, ra.","リ":"Hiragana り with straight strokes.","ル":"Two legs running a route, the right one kicking out. Route, ru.","レ":"A lever pushed down and flicking up. Lever, re.","ロ":"A robot's square mouth. Robot, ro.",
+"ワ":"A wine glass with no base. Wine, wa.","ヲ":"フ with an extra bar. Rare. Written wo, said o.","ン":"One short stroke at the top left and a long stroke rising from the bottom. The end of a grin: n."
+};
+function kpMnemonic(ch){
+  if (KP_MN[ch]) return KP_MN[ch];
+  var hk = toHira(ch), kata = hk !== ch, back = function(x){ return kata ? x.replace(/[\u3041-\u3096]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) + 0x60); }) : x; };
+  if (hk.length === 2){ var small = {"ゃ":"ya","ゅ":"yu","ょ":"yo"}[hk.charAt(1)]; return back(hk.charAt(0)) + " followed by a small " + back({"ゃ":"や","ゅ":"ゆ","ょ":"よ"}[hk.charAt(1)]) + ". Say them as one beat: " + RMAP[hk.charAt(0)] + " plus " + small + " becomes " + RMAP[hk] + "."; }
+  var code = hk.charCodeAt(0), base1 = String.fromCharCode(code - 1), base2 = String.fromCharCode(code - 2);
+  if ("ぱぴぷぺぽ".indexOf(hk) >= 0) return back(base2) + " with a small circle. The circle turns the h sound into p: " + RMAP[base2] + " becomes " + RMAP[hk] + ".";
+  return back(base1) + " with two small marks. The marks give it a voiced sound: " + RMAP[base1] + " becomes " + RMAP[hk] + ".";
+}
 /* ---------- Kana Path: a separate kana track that follows WaniKani's rules ---------- */
 var KP_LEVELS = 16, KP_INT = [4, 8, 23, 47, 167, 335, 719, 2879], KP_INT_FAST = [2, 4, 8, 23, 167, 335, 719, 2879];
 var KPITEMS = [], KPCHAR = {};
@@ -1557,7 +1598,7 @@ var KPITEMS = [], KPCHAR = {};
   var cuts = [0, 10, 20, 30, 43, 56, 71, 86, 104];
   [hira, kata].forEach(function(set, si){
     for (var L = 0; L < 8; L++) set.slice(cuts[L], cuts[L + 1]).forEach(function(c){
-      var lv = si * 8 + L + 1, it = {id:"kp:c:" + c.ch, track:"kp", type:"c", level:lv, sec:"kp" + lv, front:c.ch, kana:c.ch, kanji:"", en: c.kata ? "katakana" : "hiragana", say:c.ch, roma:c.roma, alts:c.alts, qs:["r"]};
+      var lv = si * 8 + L + 1, it = {id:"kp:c:" + c.ch, track:"kp", type:"c", level:lv, sec:"kp" + lv, front:c.ch, kana:c.ch, kanji:"", en: c.kata ? "katakana" : "hiragana", say:c.ch, roma:c.roma, alts:c.alts, note:kpMnemonic(c.ch), noteLabel:"Mnemonic", qs:["r"]};
       KPITEMS.push(it); BYID[it.id] = it; KPCHAR[c.ch] = it;
     });
   });
@@ -1571,7 +1612,7 @@ var KPITEMS = [], KPCHAR = {};
     });
     var acc = []; w[1].split(/[,;\/]/).forEach(function(part){ var p = part.replace(/\(([^)]*)\)/g, function(m, inner){ acc.push(inner); return " "; }).trim(); if (p) acc.push(p); });
     acc.push(w[1]); (nums[w[1]] || []).forEach(function(n){ acc.push(n); });
-    var it = {id:"kp:w:" + w[0], track:"kp", type:"kw", level:lv, sec:"kp" + lv, front:w[0], kana:w[0], kanji:"", en:w[1], say:w[0], roma:w[2] || toRoma(w[0]).r, need:need, accept:acc, qs:["r","e"]};
+    var it = {id:"kp:w:" + w[0], track:"kp", type:"kw", level:lv, sec:"kp" + lv, front:w[0], kana:w[0], kanji:"", en:w[1], say:w[0], roma:w[2] || toRoma(w[0]).r, need:need, accept:acc, qs:["e"]};
     KPITEMS.push(it); BYID[it.id] = it;
   });
   for (var i = 1; i <= KP_LEVELS; i++) SECNAME["kp" + i] = "Kana Path level " + i;
@@ -1585,8 +1626,17 @@ function kpUnlocked(it, lv){ if (isRemoved(it)) return false; if (it.level > Mat
 function kpDayStart(){ var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
 function kpDoneToday(){ var t = kpDayStart(); return KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.t0 >= t; }).length; }
 function kpAvailable(){ var lv = kpLevel(); return KPITEMS.filter(function(it){ return stageOf(it) === 0 && kpUnlocked(it, lv); }).sort(function(a, b){ return a.level - b.level || (a.type === "c" ? 0 : 1) - (b.type === "c" ? 0 : 1); }); }
-function kpToday(){ var cap = prefs.kpDaily == null ? 15 : prefs.kpDaily; return kpAvailable().slice(0, Math.max(0, cap - kpDoneToday())); }
-function kpDue(now){ return KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
+function kpToday(){
+  if (prefs.kpVac) return [];
+  var cap = prefs.kpDaily == null ? 15 : prefs.kpDaily, n = Math.max(0, cap - kpDoneToday()), all = kpAvailable();
+  if (n >= all.length) return all;
+  var cs = all.filter(function(it){ return it.type === "c"; }), ws = all.filter(function(it){ return it.type !== "c"; });
+  var nc = Math.min(cs.length, Math.round(n * cs.length / all.length)), nw = Math.min(ws.length, n - nc); nc = Math.min(cs.length, n - nw);
+  cs = cs.slice(0, nc); ws = ws.slice(0, nw);
+  var out = [], i = 0, j = 0; while (i < cs.length || j < ws.length){ if (j >= ws.length || (i < cs.length && i * ws.length <= j * cs.length)) out.push(cs[i++]); else out.push(ws[j++]); }
+  return out;
+}
+function kpDue(now){ if (prefs.kpVac) return []; return KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
 function kpSchedule(it, stage){
   var e = srs[it.id] || (srs[it.id] = {s:0, c:0, w:0}), now = Date.now(), tbl = it.level <= 2 ? KP_INT_FAST : KP_INT;
   e.u = now; e.s = stage; if (stage >= 5) e.p = 1;
@@ -1609,7 +1659,7 @@ function viewKanaPath(){
     h("div", {class:"sbar", "aria-hidden":"true"}, h("i", {class:"m", style:"width:" + (passed / chars.length * 100) + "%"})),
     h("p", {class:"note", text: done ? "Keep reviewing until everything is burned." : passed + " of " + chars.length + " kana at Guru. You need " + need + " to reach level " + (shown + 1) + ". Only kana count toward levelling up, not words."}));
   m.appendChild(section("Your level", null, lvBox));
-  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(today.length)}), h("span", {text:"Today's lessons"}), h("small", {text: today.length ? "Learn the next " + Math.min(today.length, prefs.kpBatch || 5) : (avail.length ? "Daily limit reached" : "Nothing unlocked yet")}));
+  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(today.length)}), h("span", {text:"Today's lessons"}), h("small", {text: prefs.kpVac ? "Paused: vacation mode" : today.length ? "Learn the next " + Math.min(today.length, prefs.kpBatch || 5) : (avail.length ? "Daily limit reached" : "Nothing unlocked yet")}));
   var rb = h("button", {class:"cta rev", type:"button"}, h("b", {text:String(due.length)}), h("span", {text:"Reviews"}), h("small", {text: due.length ? "Due now" : "None due"}));
   if (!today.length) lb.disabled = true; if (!due.length) rb.disabled = true;
   lb.addEventListener("click", kpStartLessons); rb.addEventListener("click", function(){ startSession("review", kpDue(Date.now())); });
@@ -1624,9 +1674,19 @@ function viewKanaPath(){
   var recentL = KPITEMS.filter(function(it){ var s = stageOf(it); return s >= 1 && s <= 4 && !kpPassed(it); }), recentM = KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.lm && e.lm > now - 86400000; }), burned = KPITEMS.filter(function(it){ return stageOf(it) === 9; });
   var xs = h("div", {class:"btns"}); [["Recent lessons", recentL], ["Recent mistakes", recentM], ["Burned items", burned]].forEach(function(x){ var b = h("button", {class:"btn ghost", type:"button", text:x[0] + " (" + x[1].length + ")"}); if (!x[1].length) b.disabled = true; b.addEventListener("click", function(){ startSession("extra", shuffle(x[1].slice())); }); xs.appendChild(b); });
   m.appendChild(section("Extra study", null, xs, h("p", {class:"note", text:"Optional practice. Nothing you do here changes an item's stage or its next review."})));
-  var bt = h("div", {class:"tools"}); [3, 5, 10].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.kpBatch || 5) === n ? "true" : "false", text:n + " per quiz"}); b.addEventListener("click", function(){ prefs.kpBatch = n; save("jp7:prefs", prefs); route(true); }); bt.appendChild(b); });
-  var dt = h("div", {class:"tools"}); [5, 10, 15, 20, 30, 50, 100].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": cap === n ? "true" : "false", text:n + " a day"}); b.addEventListener("click", function(){ prefs.kpDaily = n; save("jp7:prefs", prefs); route(true); }); dt.appendChild(b); });
-  m.appendChild(section("Lesson settings", null, bt, dt, h("p", {class:"note", text:"WaniKani's defaults are 5 lessons per quiz and 15 new lessons a day."})));
+  var bsel = h("select", {id:"kp-batch", class:"kp-ctl"}); [3,4,5,6,7,8,9,10].forEach(function(n){ var o = h("option", {value:String(n), text:String(n)}); if ((prefs.kpBatch || 5) === n) o.selected = true; bsel.appendChild(o); });
+  bsel.addEventListener("change", function(){ prefs.kpBatch = +bsel.value; save("jp7:prefs", prefs); route(true); });
+  var bt = h("label", {class:"kp-set", for:"kp-batch"}, h("span", {text:"Lesson batch size (3 to 10)"}), bsel);
+  var dinp = h("input", {id:"kp-daily", class:"kp-ctl", type:"number", min:"0", max:"100", step:"1", value:String(cap)});
+  dinp.addEventListener("change", function(){ var v = Math.max(0, Math.min(100, Math.round(+dinp.value || 0))); prefs.kpDaily = v; save("jp7:prefs", prefs); route(true); });
+  var dt = h("label", {class:"kp-set", for:"kp-daily"}, h("span", {text:"Maximum daily lessons (0 to 100)"}), dinp);
+  var vac = h("button", {class:"tog", type:"button", "aria-pressed": prefs.kpVac ? "true" : "false", text: prefs.kpVac ? "Vacation mode is on: tap to resume" : "Vacation mode"});
+  vac.addEventListener("click", function(){
+    if (!prefs.kpVac){ prefs.kpVac = Date.now(); }
+    else { var gap = Date.now() - prefs.kpVac, t = Date.now(); KPITEMS.forEach(function(it){ var e = srs[it.id]; if (e && e.s >= 1 && e.s < 9){ e.due = Math.floor((e.due + gap) / 3600000) * 3600000; e.u = t; } }); prefs.kpVac = 0; save("jp7:srs", srs); }
+    save("jp7:prefs", prefs); route(true);
+  });
+  m.appendChild(section("Settings", null, bt, dt, h("div", {class:"tools"}, vac), h("p", {class:"note", text:"WaniKani's defaults are a batch of 5 and 15 lessons a day. Vacation mode stops lessons and reviews and freezes every timer until you resume."})));
   for (var L = 1; L <= KP_LEVELS; L++){
     var cs = kpChars(L), ws = KPITEMS.filter(function(it){ return it.type === "kw" && it.level === L; }), state = L < lv ? "Passed" : L === lv ? "Current" : "Locked";
     var grid = h("div", {class:"kgrid", style:"grid-template-columns:repeat(5,1fr)"});
@@ -1642,7 +1702,7 @@ function viewKanaPath(){
     h("li", {text:"A miss drops the item: wrong answers halved and rounded up, doubled if it was Guru or higher, never below Apprentice 1."}),
     h("li", {text:"A level's kana unlock when you reach it. A word unlocks once every kana in it is at Guru."}),
     h("li", {text:"You level up when 90% of the level's kana have reached Guru. The fastest a level can go is about 3 days 10 hours (about 1 day 13 hours for levels 1 and 2)."}),
-    h("li", {text:"Kana ask for the reading. Words ask for the reading and the meaning, both typed."}))), h("div", {class:"btns"}, wipe)));
+    h("li", {text:"Kana ask for the reading. Kana words ask for the meaning only, typed in English, as WaniKani does for kana-only vocabulary."}), h("li", {text:"After an answer you only see right or wrong. Press F or the button to open the item's info."}), h("li", {text:"There is no skip, no undo and no way to mark a miss as correct."}))), h("div", {class:"btns"}, wipe)));
   return m;
 }
 /* ----- dashboard ----- */

@@ -1,0 +1,6 @@
+*.gz
+*.bz2
+expanded-kanji.json
+enriched-kanji.json
+kana-additions.json
+__pycache__/

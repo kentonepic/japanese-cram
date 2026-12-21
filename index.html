@@ -180,6 +180,15 @@ body.hide-en .row:not(.shown) .extra,body.hide-jp .row:not(.shown) .extra{filter
 .rows>.vrow:first-child{border-top:0}
 .vj{font-family:var(--f-jp);font-size:17px;font-weight:500;overflow-wrap:anywhere}
 .ve{font-size:13.5px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.kcell.lock,.kp-word.lock{opacity:.4}
+span.kcell{cursor:default}
+.kp-words{display:flex;flex-wrap:wrap;gap:6px}
+.kp-word{font-family:var(--f-jp);font-size:14.5px;padding:4px 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.kp-word.g-app{border-color:var(--mark);background:color-mix(in srgb,var(--mark) 18%,var(--surface))}
+.kp-word.g-guru{border-color:var(--violet);background:color-mix(in srgb,var(--violet) 20%,var(--surface))}
+.kp-word.g-mas{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+.kp-word.g-enl{border-color:var(--good);background:color-mix(in srgb,var(--good) 20%,var(--surface))}
+.kp-word.g-burn{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 22%,var(--surface))}
 .drill{padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .rows>.drill:first-child{border-top:0}
 .drill .q{font-size:15.5px}
@@ -1118,6 +1127,7 @@ function aheadButton(filter){
 }
 function lessonItems(sec){ return ITEMS.filter(function(it){ return active(it) && stageOf(it) === 0 && (!sec || it.sec === sec); }); }
 function schedule(it, stage){
+  if (it.track === "kp"){ kpSchedule(it, stage); return; }
   var e = srs[it.id] || (srs[it.id] = {s:0, c:0, w:0});
   e.u = Date.now(); e.s = stage; e.due = stage >= 9 ? 0 : Date.now() + INTERVALS[paceKey()][stage - 1] * 3600000;
 }
@@ -1144,6 +1154,7 @@ function lev(a, b){
 }
 function gradeTyped(it, q, raw){
   var inp = raw.trim(); if (!inp) return null;
+  if (q === "e") return kpMeaningOk(it, inp);
   var targets = it.alts ? it.alts.map(normRoma) : [[1,0],[1,1],[0,0],[0,1]].map(function(v){ return normRoma(romaOf(it.kana, v[0], v[1])); });
   if (it.roma && !it.alts) targets.push(normRoma(it.roma));
   var n;
@@ -1162,7 +1173,7 @@ function gradeTyped(it, q, raw){
 var rv = null;
 function startSession(mode, items, more){
   if (!items.length) return;
-  rv = {more:more || null, mode:mode, items:items, phase: mode === "lesson" ? "teach" : "quiz", ti:0, queue:[], st:{}, cur:null, answered:null, done:0, right:0, asked:0, results:[], last:null};
+  rv = {kp0: items[0].track === "kp" ? kpLevel() : 0, more:more || null, mode:mode, items:items, phase: mode === "lesson" ? "teach" : "quiz", ti:0, queue:[], st:{}, cur:null, answered:null, done:0, right:0, asked:0, results:[], last:null};
   var t0 = Date.now();
   items.forEach(function(it){ var e = srs[it.id]; rv.st[it.id] = {left:it.qs.slice(), wrong:0, early: mode === "ahead" && e ? t0 < (e.u || 0) + (e.due - (e.u || 0)) / 2 : false}; it.qs.forEach(function(q){ rv.queue.push({it:it, q:q}); }); });
   shuffle(rv.queue);
@@ -1172,11 +1183,12 @@ function startLessons(sec){ startSession("lesson", lessonItems(sec).slice(0, pre
 function closeRv(){ if (!rv) return; rv = null; document.getElementById("rv").classList.remove("open"); if (synth) try { synth.cancel(); } catch(e){} route(true); }
 function finishItem(it, st){
   var from = stageOf(it), to, e;
+  if (rv.mode === "extra"){ rv.done++; rv.results.push({it:it, from:from, to:from, same:true}); return; }
   if (rv.mode === "lesson") to = 1;
   else if (!st.wrong) to = st.early ? from : Math.min(9, from + 1);
   else to = Math.max(1, from - Math.ceil(st.wrong / 2) * (from >= 5 ? 2 : 1));
   if (st.early && !st.wrong){ rv.done++; rv.results.push({it:it, from:from, to:to, same:true}); return; }
-  schedule(it, to); e = srs[it.id]; if (rv.mode !== "lesson"){ if (st.wrong) e.w++; else e.c++; }
+  schedule(it, to); e = srs[it.id]; if (rv.mode !== "lesson"){ if (st.wrong){ e.w++; e.lm = Date.now(); } else e.c++; } else if (it.track === "kp") e.t0 = Date.now();
   save("jp7:srs", srs); rv.done++; rv.results.push({it:it, from:from, to:to});
 }
 function infoCard(it, banner){
@@ -1277,7 +1289,7 @@ function rvRender(){
     bot.appendChild(list);
     bot.appendChild(h("p", {class:"note wide kbd-hint", text:"Keyboard: press 1 to 4, or use the arrow keys and Enter."}));
   } else {
-    var inp = h("input", {type:"text", id:"rv-answer", class:"kq-in", autocomplete:"off", autocapitalize:"none", autocorrect:"off", spellcheck:"false", placeholder: q === "r" ? "romaji" : q === "b" ? "particle" : "romaji or kana", "aria-label":"Your answer"});
+    var inp = h("input", {type:"text", id:"rv-answer", class:"kq-in", autocomplete:"off", autocapitalize:"none", autocorrect:"off", spellcheck:"false", placeholder: q === "r" ? "romaji" : q === "b" ? "particle" : q === "e" ? "meaning in English" : "romaji or kana", "aria-label":"Your answer"});
     var form = h("form", {class:"kq-form wide"}, inp, h("button", {class:"btn", type:"submit", text:"Check"}));
     form.addEventListener("submit", function(e){ e.preventDefault(); var g = gradeTyped(it, q, inp.value); if (!g) return; g.typed = inp.value.trim(); rv.answered = g; rvRender(); });
     var idk = h("button", {class:"btn ghost wide", type:"button", text:"I don't know"});
@@ -1289,9 +1301,12 @@ function rvRender(){
 function rvSummary(mid, bot){
   var up = 0, down = [], c = h("div", {class:"fc-card rv-card"});
   var same = 0; rv.results.forEach(function(r){ if (r.same) same++; else if (r.to < r.from) down.push(r); else up++; });
-  c.appendChild(h("div", {class:"q", text: rv.mode === "lesson" ? "Lessons complete" : rv.mode === "ahead" ? "Study ahead complete" : "Reviews complete"}));
+  c.appendChild(h("div", {class:"q", text: rv.mode === "lesson" ? "Lessons complete" : rv.mode === "ahead" ? "Study ahead complete" : rv.mode === "extra" ? "Extra study complete" : "Reviews complete"}));
+  if (rv.kp0 && kpLevel() > rv.kp0) c.appendChild(h("div", {class:"rv-res ok", text: kpLevel() > KP_LEVELS ? "Level up! You have passed all 16 Kana Path levels." : "Level up! You reached Kana Path level " + kpLevel() + ". New lessons are unlocked."}));
   c.appendChild(h("div", {class:"en", text: rv.done + " items, " + (rv.asked ? Math.round(rv.right / rv.asked * 100) : 100) + "% of answers correct."}));
-  if (rv.mode === "lesson") c.appendChild(h("div", {class:"hint", text:"These items are now Apprentice 1. Their first review is due " + fmtIn(INTERVALS[paceKey()][0] * 3600000) + "."}));
+  if (rv.mode === "extra") c.appendChild(h("div", {class:"hint", text:"Practice only. No stages or review times changed."}));
+  else if (rv.mode === "lesson" && rv.kp0) c.appendChild(h("div", {class:"hint", text:"These items are now Apprentice 1. Their first review arrives at " + new Date(srs[rv.items[0].id].due).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) + "."}));
+  else if (rv.mode === "lesson") c.appendChild(h("div", {class:"hint", text:"These items are now Apprentice 1. Their first review is due " + fmtIn(INTERVALS[paceKey()][0] * 3600000) + "."}));
   else c.appendChild(h("div", {class:"hint", text: up + " moved up" + (same ? ", " + same + " practised too early to count" : "") + (down.length ? ", " + down.length + " dropped back:" : ".")}));
   if (down.length){ var x = h("div", {class:"extra"}); down.forEach(function(r){ x.appendChild(h("div", null, h("span", {class:"exj", lang:"ja", text:r.it.type === "k" ? r.it.front + " " + r.it.kana : r.it.kana}), h("span", {class:"exe", text:"  " + STAGES[r.from] + " to " + STAGES[r.to]}))); }); c.appendChild(x); }
   mid.appendChild(c);
@@ -1533,6 +1548,103 @@ function viewVocab(){
   });
   return m;
 }
+/* ---------- Kana Path: a separate kana track that follows WaniKani's rules ---------- */
+var KP_LEVELS = 16, KP_INT = [4, 8, 23, 47, 167, 335, 719, 2879], KP_INT_FAST = [2, 4, 8, 23, 167, 335, 719, 2879];
+var KPITEMS = [], KPCHAR = {};
+(function(){
+  var hira = KCHARS.filter(function(c){ return !c.kata; }), kata = KCHARS.filter(function(c){ return c.kata; });
+  /* rows per level: vowels+k, s+t, n+h, m+y+r, w+n+g+z, d+b+p, combined (k s t n h), combined (m r g j b p) */
+  var cuts = [0, 10, 20, 30, 43, 56, 71, 86, 104];
+  [hira, kata].forEach(function(set, si){
+    for (var L = 0; L < 8; L++) set.slice(cuts[L], cuts[L + 1]).forEach(function(c){
+      var lv = si * 8 + L + 1, it = {id:"kp:c:" + c.ch, track:"kp", type:"c", level:lv, sec:"kp" + lv, front:c.ch, kana:c.ch, kanji:"", en: c.kata ? "katakana" : "hiragana", say:c.ch, roma:c.roma, alts:c.alts, qs:["r"]};
+      KPITEMS.push(it); BYID[it.id] = it; KPCHAR[c.ch] = it;
+    });
+  });
+  var nums = {"10":["ten"], "9":["nine"], "100":["hundred","one hundred"], "300":["three hundred"], "600":["six hundred"]};
+  KANA_H.concat(KANA_K).forEach(function(w){
+    var segs = toRoma(w[0]).segs, need = [], lv = 1;
+    segs.forEach(function(s){
+      var k = s.k.replace(/[っッー]/g, ""); if (!k) return;
+      var c = KPCHAR[k] || KPCHAR[k.charAt(0)]; if (!c) return;
+      if (need.indexOf(c) < 0) need.push(c); if (c.level > lv) lv = c.level;
+    });
+    var acc = []; w[1].split(/[,;\/]/).forEach(function(part){ var p = part.replace(/\(([^)]*)\)/g, function(m, inner){ acc.push(inner); return " "; }).trim(); if (p) acc.push(p); });
+    acc.push(w[1]); (nums[w[1]] || []).forEach(function(n){ acc.push(n); });
+    var it = {id:"kp:w:" + w[0], track:"kp", type:"kw", level:lv, sec:"kp" + lv, front:w[0], kana:w[0], kanji:"", en:w[1], say:w[0], roma:w[2] || toRoma(w[0]).r, need:need, accept:acc, qs:["r","e"]};
+    KPITEMS.push(it); BYID[it.id] = it;
+  });
+  for (var i = 1; i <= KP_LEVELS; i++) SECNAME["kp" + i] = "Kana Path level " + i;
+})();
+TYPE_NAME.kw = "Kana word"; QLABEL.e = "Type the meaning in English";
+function kpChars(lv){ return KPITEMS.filter(function(it){ return it.type === "c" && it.level === lv; }); }
+function kpPassed(it){ var e = srs[it.id]; return !!e && (e.p === 1 || e.s >= 5); }
+function kpNeed(lv){ return Math.ceil(kpChars(lv).length * 0.9); }
+function kpLevel(){ for (var lv = 1; lv <= KP_LEVELS; lv++){ if (kpChars(lv).filter(kpPassed).length < kpNeed(lv)) return lv; } return KP_LEVELS + 1; }
+function kpUnlocked(it, lv){ if (isRemoved(it)) return false; if (it.level > Math.min(lv, KP_LEVELS)) return false; return it.type === "c" || it.need.every(kpPassed); }
+function kpDayStart(){ var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function kpDoneToday(){ var t = kpDayStart(); return KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.t0 >= t; }).length; }
+function kpAvailable(){ var lv = kpLevel(); return KPITEMS.filter(function(it){ return stageOf(it) === 0 && kpUnlocked(it, lv); }).sort(function(a, b){ return a.level - b.level || (a.type === "c" ? 0 : 1) - (b.type === "c" ? 0 : 1); }); }
+function kpToday(){ var cap = prefs.kpDaily == null ? 15 : prefs.kpDaily; return kpAvailable().slice(0, Math.max(0, cap - kpDoneToday())); }
+function kpDue(now){ return KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due <= now; }); }
+function kpSchedule(it, stage){
+  var e = srs[it.id] || (srs[it.id] = {s:0, c:0, w:0}), now = Date.now(), tbl = it.level <= 2 ? KP_INT_FAST : KP_INT;
+  e.u = now; e.s = stage; if (stage >= 5) e.p = 1;
+  e.due = stage >= 9 ? 0 : Math.floor((now + tbl[stage - 1] * 3600000) / 3600000) * 3600000;
+}
+function kpMeaningOk(it, raw){
+  var norm = function(s){ return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); }, a = norm(raw); if (!a) return null;
+  var best = 99, bestLen = 0; it.accept.forEach(function(x){ var t = norm(x), d = lev(a, t); if (d < best){ best = d; bestLen = t.length; } });
+  var tol = bestLen <= 3 ? 0 : bestLen <= 5 ? 1 : bestLen <= 7 ? 2 : 2 + Math.floor(bestLen / 7);
+  return best === 0 ? {ok:true} : best <= tol ? {ok:true, near:true} : {ok:false};
+}
+function kpStartLessons(){ var b = prefs.kpBatch || 5; startSession("lesson", kpToday().slice(0, b), kpToday); }
+function viewKanaPath(){
+  var m = document.createDocumentFragment(), now = Date.now(), lv = kpLevel(), shown = Math.min(lv, KP_LEVELS), done = lv > KP_LEVELS;
+  var chars = kpChars(shown), passed = chars.filter(kpPassed).length, need = kpNeed(shown), today = kpToday(), avail = kpAvailable(), due = kpDue(now), cap = prefs.kpDaily == null ? 15 : prefs.kpDaily;
+  m.appendChild(h("div", {class:"hero"}, h("div", {class:"stamp", lang:"ja", "aria-hidden":"true", text:"道"}),
+    h("div", null, h("h1", {text:"Kana Path"}), h("div", {class:"goal", text:"Kana taught the WaniKani way: 16 levels, lessons that unlock in order, and reviews on WaniKani's exact timer. Its progress is separate from the Kana tab and from Mastery."}))));
+  var lvBox = h("div", {class:"card pad", style:"display:flex;flex-direction:column;gap:8px"},
+    h("div", {class:"srow-top"}, h("b", {style:"font-size:18px", text: done ? "All 16 levels passed" : "Level " + shown + " of " + KP_LEVELS}), h("small", {text: shown <= 8 ? "Hiragana" : "Katakana"})),
+    h("div", {class:"sbar", "aria-hidden":"true"}, h("i", {class:"m", style:"width:" + (passed / chars.length * 100) + "%"})),
+    h("p", {class:"note", text: done ? "Keep reviewing until everything is burned." : passed + " of " + chars.length + " kana at Guru. You need " + need + " to reach level " + (shown + 1) + ". Only kana count toward levelling up, not words."}));
+  m.appendChild(section("Your level", null, lvBox));
+  var lb = h("button", {class:"cta", type:"button"}, h("b", {text:String(today.length)}), h("span", {text:"Today's lessons"}), h("small", {text: today.length ? "Learn the next " + Math.min(today.length, prefs.kpBatch || 5) : (avail.length ? "Daily limit reached" : "Nothing unlocked yet")}));
+  var rb = h("button", {class:"cta rev", type:"button"}, h("b", {text:String(due.length)}), h("span", {text:"Reviews"}), h("small", {text: due.length ? "Due now" : "None due"}));
+  if (!today.length) lb.disabled = true; if (!due.length) rb.disabled = true;
+  lb.addEventListener("click", kpStartLessons); rb.addEventListener("click", function(){ startSession("review", kpDue(Date.now())); });
+  var sched = KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.s < 9 && e.due > now; }), nextDue = 0; sched.forEach(function(it){ var d = srs[it.id].due; if (!nextDue || d < nextDue) nextDue = d; });
+  m.appendChild(section("Today", null, h("div", {class:"ctas"}, lb, rb), h("p", {class:"note", text:(nextDue ? "Next review at " + new Date(nextDue).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) + " (" + fmtIn(nextDue - now) + "). " : "") + avail.length + " lessons unlocked, " + kpDoneToday() + " of " + cap + " done today. Reviews arrive on the hour and cannot be done early."})));
+  var tiles = h("div", {class:"tiles"}), counts = {}; KPITEMS.forEach(function(it){ var s = stageOf(it); counts[s] = (counts[s] || 0) + 1; });
+  GROUPS.forEach(function(g){ var n = 0, s; for (s = g[2]; s <= g[3]; s++) n += counts[s] || 0; tiles.appendChild(h("div", {class:"tile t-" + g[0]}, h("b", {text:String(n)}), h("span", {text:g[1]}))); });
+  m.appendChild(section("Stages", null, tiles));
+  var buckets = {}, keys = []; sched.forEach(function(it){ var d = srs[it.id].due; if (d <= now + 86400000){ var k = Math.floor(d / 3600000); if (!buckets[k]){ buckets[k] = 0; keys.push(k); } buckets[k]++; } });
+  keys.sort(function(a, b){ return a - b; });
+  if (keys.length){ var fc2 = h("div", {class:"card rows"}), run = due.length; keys.slice(0, 10).forEach(function(k){ run += buckets[k]; fc2.appendChild(h("div", {class:"frow"}, h("span", {text:new Date(k * 3600000).toLocaleTimeString([], {hour:"numeric"})}), h("b", {text:"+" + buckets[k]}), h("small", {text:run + " waiting"}))); }); m.appendChild(section("Next 24 hours", null, fc2)); }
+  var recentL = KPITEMS.filter(function(it){ var s = stageOf(it); return s >= 1 && s <= 4 && !kpPassed(it); }), recentM = KPITEMS.filter(function(it){ var e = srs[it.id]; return e && e.s >= 1 && e.lm && e.lm > now - 86400000; }), burned = KPITEMS.filter(function(it){ return stageOf(it) === 9; });
+  var xs = h("div", {class:"btns"}); [["Recent lessons", recentL], ["Recent mistakes", recentM], ["Burned items", burned]].forEach(function(x){ var b = h("button", {class:"btn ghost", type:"button", text:x[0] + " (" + x[1].length + ")"}); if (!x[1].length) b.disabled = true; b.addEventListener("click", function(){ startSession("extra", shuffle(x[1].slice())); }); xs.appendChild(b); });
+  m.appendChild(section("Extra study", null, xs, h("p", {class:"note", text:"Optional practice. Nothing you do here changes an item's stage or its next review."})));
+  var bt = h("div", {class:"tools"}); [3, 5, 10].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": (prefs.kpBatch || 5) === n ? "true" : "false", text:n + " per quiz"}); b.addEventListener("click", function(){ prefs.kpBatch = n; save("jp7:prefs", prefs); route(true); }); bt.appendChild(b); });
+  var dt = h("div", {class:"tools"}); [5, 10, 15, 20, 30, 50, 100].forEach(function(n){ var b = h("button", {class:"tog", type:"button", "aria-pressed": cap === n ? "true" : "false", text:n + " a day"}); b.addEventListener("click", function(){ prefs.kpDaily = n; save("jp7:prefs", prefs); route(true); }); dt.appendChild(b); });
+  m.appendChild(section("Lesson settings", null, bt, dt, h("p", {class:"note", text:"WaniKani's defaults are 5 lessons per quiz and 15 new lessons a day."})));
+  for (var L = 1; L <= KP_LEVELS; L++){
+    var cs = kpChars(L), ws = KPITEMS.filter(function(it){ return it.type === "kw" && it.level === L; }), state = L < lv ? "Passed" : L === lv ? "Current" : "Locked";
+    var grid = h("div", {class:"kgrid", style:"grid-template-columns:repeat(5,1fr)"});
+    cs.forEach(function(it){ var st = stageOf(it), gr = groupOfStage(st), b = h("span", {class:"kcell" + (gr ? " g-" + gr[0] : "") + (L > lv ? " lock" : ""), lang:"ja", title:it.roma + ", " + (st > 0 ? STAGES[st] : L > lv ? "locked" : "not started"), text:it.front}); grid.appendChild(b); });
+    var box = h("div", {class:"card pad kgrid-wrap"}, grid);
+    if (ws.length){ var wl = h("div", {class:"kp-words"}); ws.forEach(function(it){ var st = stageOf(it), gr = groupOfStage(st), open = kpUnlocked(it, lv); wl.appendChild(h("span", {class:"kp-word" + (gr ? " g-" + gr[0] : "") + (open || st > 0 ? "" : " lock"), lang:"ja", title:it.en + ", " + (st > 0 ? STAGES[st] : open ? "unlocked" : "locked until its kana reach Guru"), text:it.front})); }); box.appendChild(h("div", {class:"kgrid-label", text:"Words (" + ws.length + ")"})); box.appendChild(wl); }
+    m.appendChild(section("Level " + L + (L <= 8 ? " \u00b7 hiragana" : " \u00b7 katakana"), h("span", {class:"pchip" + (state === "Passed" ? " g-enl" : state === "Current" ? " g-mas" : ""), text:state}), box));
+  }
+  var armed = false, wipe = h("button", {class:"btn again", type:"button", text:"Reset Kana Path progress"});
+  wipe.addEventListener("click", function(){ if (!armed){ armed = true; wipe.textContent = "Press again to erase Kana Path progress"; return; } var t = Date.now(); KPITEMS.forEach(function(it){ if (srs[it.id]) srs[it.id] = {s:0, c:0, w:0, u:t, due:0}; }); save("jp7:srs", srs); route(true); });
+  m.appendChild(section("How it works", null, h("div", {class:"card pad"}, h("ul", {class:"rules"},
+    h("li", {text:"Review gaps: 4 hours, 8 hours, 1 day, 2 days (Guru), 1 week, 2 weeks (Master), 1 month (Enlightened), 4 months (Burned). Levels 1 and 2 use 2, 4 and 8 hours, then 1 day."}),
+    h("li", {text:"A miss drops the item: wrong answers halved and rounded up, doubled if it was Guru or higher, never below Apprentice 1."}),
+    h("li", {text:"A level's kana unlock when you reach it. A word unlocks once every kana in it is at Guru."}),
+    h("li", {text:"You level up when 90% of the level's kana have reached Guru. The fastest a level can go is about 3 days 10 hours (about 1 day 13 hours for levels 1 and 2)."}),
+    h("li", {text:"Kana ask for the reading. Words ask for the reading and the meaning, both typed."}))), h("div", {class:"btns"}, wipe)));
+  return m;
+}
 /* ----- dashboard ----- */
 function backupData(){ return JSON.stringify({app:"japanese-cram", v:1, saved:new Date().toISOString(), checks:checks, known:known, prefs:prefs, srs:srs}); }
 function restoreData(text){
@@ -1604,7 +1716,7 @@ function viewMastery(){
   m.appendChild(section("Save data", null, msg, h("div", {class:"btns"}, dl, cp), area, h("div", {class:"btns"}, file, rs), h("div", {class:"btns"}, wipe)));
   return m;
 }
-function refreshDue(){ var c = document.getElementById("chip-mastery"); if (!c) return; var n = dueItems(Date.now()).length; c.textContent = "Mastery" + (n ? " · " + n : "");  var pc = document.getElementById("chip-particles"), pn = partDue().length; if (pc) pc.textContent = "Particles" + (pn ? " \u00b7 " + pn : "");  var vc = document.getElementById("chip-vocab"), vn = dueItems(Date.now()).filter(isVocab).length; if (vc) vc.textContent = "Vocab" + (vn ? " \u00b7 " + vn : ""); }
+function refreshDue(){ var c = document.getElementById("chip-mastery"); if (!c) return; var n = dueItems(Date.now()).length; c.textContent = "Mastery" + (n ? " · " + n : "");  var pc = document.getElementById("chip-particles"), pn = partDue().length; if (pc) pc.textContent = "Particles" + (pn ? " \u00b7 " + pn : "");  var vc = document.getElementById("chip-vocab"), vn = dueItems(Date.now()).filter(isVocab).length; if (vc) vc.textContent = "Vocab" + (vn ? " \u00b7 " + vn : "");  var kc = document.getElementById("chip-kana-path"), kn = kpDue(Date.now()).length; if (kc) kc.textContent = "Kana Path" + (kn ? " \u00b7 " + kn : ""); }
 setInterval(refreshDue, 60000);
 
 /* ---------- flashcards ---------- */
@@ -1820,7 +1932,7 @@ if (!IN_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:
   try { new MutationObserver(label).observe(root, {attributes:true, attributeFilter:["data-theme"]}); } catch(e){}
 })();
 /* ---------- routing ---------- */
-var VIEWS = [["plan","Plan"],["mastery","Mastery"],["vocab","Vocab"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"],["particles","Particles"]]);
+var VIEWS = [["plan","Plan"],["mastery","Mastery"],["vocab","Vocab"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"],["kana-path","Kana Path"],["particles","Particles"]]);
 function buildStrip(){
   var s = document.getElementById("strip");
   VIEWS.forEach(function(v){ var b = h("button", {class:"chip", type:"button", id:"chip-" + v[0], text:v[1]}); b.addEventListener("click", function(){ location.hash = v[0]; }); s.appendChild(b); });
@@ -1836,6 +1948,7 @@ function route(keep){
   else if (name === "mastery") main.appendChild(viewMastery());
   else if (name === "particles") main.appendChild(viewParticles());
   else if (name === "vocab") main.appendChild(viewVocab());
+  else if (name === "kana-path") main.appendChild(viewKanaPath());
   else main.appendChild(viewDay(DAYS[parseInt(name.split("-")[1], 10) - 1]));
   VIEWS.forEach(function(v){ var c = document.getElementById("chip-" + v[0]); if (v[0] === name){ c.setAttribute("aria-current", "page"); try { c.scrollIntoView({inline:"center", block:"nearest"}); } catch(e){} } else c.removeAttribute("aria-current"); });
   refreshDue();

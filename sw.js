@@ -1,6 +1,6 @@
 /* Japanese Cram offline support: keeps a copy of the app on this device. */
-var CACHE = "japanese-cram-v1";
-var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+var CACHE = "japanese-cram-v2";
+var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./kanji/app.mjs", "./kanji/engine.mjs", "./kanji/style.css", "./kanji/data-01.json", "./kanji/data-02.json", "./kanji/data-03.json", "./kanji/data-04.json", "./kanji/data-05.json", "./kanji/data-06.json", "./kanji/data-07.json", "./kanji/data-08.json", "./kanji/data-09.json", "./kanji/data-10.json", "./kanji/data-11.json", "./kanji/data-12.json"];
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(SHELL); }).then(function(){ return self.skipWaiting(); }));
 });

@@ -2109,7 +2109,7 @@ if (!IN_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:
   try { new MutationObserver(label).observe(root, {attributes:true, attributeFilter:["data-theme"]}); } catch(e){}
 })();
 /* ---------- routing ---------- */
-var VIEWS = [["plan","Plan"],["mastery","Mastery"],["vocab","Vocab"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"],["kana-path","Kana Path"],["kanji-path","Kanji Path"],["particles","Particles"]]);
+var VIEWS = [["plan","Plan"],["mastery","Mastery"],["kanji","Kanji"],["vocab","Vocab"]].concat(DAYS.map(function(d){ return ["day-" + d.n, "Day " + d.n]; })).concat([["signs","Signs"],["kana","Kana"],["kana-path","Kana Path"],["kanji-path","Kanji Path"],["particles","Particles"]]);
 function buildStrip(){
   var s = document.getElementById("strip");
   VIEWS.forEach(function(v){ var b = h("button", {class:"chip", type:"button", id:"chip-" + v[0], text:v[1]}); b.addEventListener("click", function(){ location.hash = v[0]; }); s.appendChild(b); });
@@ -2117,12 +2117,21 @@ function buildStrip(){
 function route(keep){
   var name = (location.hash || "").replace("#", ""), ok = VIEWS.some(function(v){ return v[0] === name; });
   if (!ok) name = "plan";
+  if (keep === true && name === "kanji" && document.getElementById("kanji-study")) { refreshDue(); return; }
   var main = document.getElementById("main"); main.textContent = "";
   if (synth) try { synth.cancel(); } catch(e){}
   if (name === "plan") main.appendChild(viewPlan());
   else if (name === "signs") main.appendChild(viewSigns());
   else if (name === "kana") main.appendChild(viewKana());
   else if (name === "mastery") main.appendChild(viewMastery());
+  else if (name === "kanji") {
+    var kanjiHost = h("div", {id:"kanji-study"}, h("p", {class:"note", text:"Loading Kanji lessons…"}));
+    main.appendChild(kanjiHost);
+    import("./kanji/app.mjs").then(function(module){ return module.mountKanji(kanjiHost); }).catch(function(error){
+      if (kanjiHost.isConnected) { kanjiHost.textContent = ""; kanjiHost.appendChild(h("p", {class:"note", text:"Kanji could not load. Check your connection and reload the page."})); }
+      console.error(error);
+    });
+  }
   else if (name === "particles") main.appendChild(viewParticles());
   else if (name === "vocab") main.appendChild(viewVocab());
   else if (name === "kana-path") main.appendChild(viewKanaPath());

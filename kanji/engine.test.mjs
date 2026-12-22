@@ -49,6 +49,36 @@ test("standard and introductory intervals, exact due hour, and JSON state", () =
   assert.equal(reviewed.assignments[1].dueAt, START + 6 * HOUR);
 });
 
+test("subject-specific intervals override level defaults for starts, reviews, lapses and restoration", () => {
+  const intervals = [null, 6, 12, 30, 50, 167, 335, 719, 2879, null]
+    .map(hours => hours === null ? null : hours * HOUR);
+  const subjects = [
+    { id: "custom", type: "radical", level: 1, srsIntervals: intervals },
+    { id: "default", type: "radical", level: 1 },
+  ];
+  let state = createStudyState(subjects, START);
+  const custom = state.subjects[0];
+  assert.equal(getStageInterval(1, custom), 6 * HOUR);
+  assert.equal(getStageInterval(0, custom), null);
+  assert.equal(getStageInterval(9, custom), null);
+  assert.equal(getStageInterval(1, state.subjects[1]), 2 * HOUR);
+  assert.notEqual(custom.srsIntervals, intervals);
+
+  state = beginLesson(state, "custom", START + HOUR / 2);
+  assert.equal(state.assignments.custom.dueAt, START + 6 * HOUR);
+  state = submitReview(state, "custom", { meaning: 0 }, state.assignments.custom.dueAt);
+  assert.equal(state.assignments.custom.dueAt, START + 18 * HOUR);
+  state = submitReview(state, "custom", { meaning: 1 }, state.assignments.custom.dueAt);
+  assert.equal(state.assignments.custom.stage, 1);
+  assert.equal(state.assignments.custom.dueAt, START + 24 * HOUR);
+
+  const saved = serializeProgress(state);
+  delete saved.assignments.custom.dueAt;
+  const restored = restoreProgress(subjects, saved, START + 20 * HOUR);
+  assert.equal(restored.assignments.custom.dueAt, START + 24 * HOUR);
+  assert.throws(() => createStudyState([{ ...subjects[0], srsIntervals: [null, HOUR] }], START), /SRS intervals/);
+});
+
 test("radicals unlock kanji; historical Guru unlocks vocabulary even after lapses", () => {
   let state = createStudyState([
     { id: "r", type: "radical", level: 1 },
@@ -191,6 +221,27 @@ test("restoration supports no save, legacy full assignments, and missing optiona
   assert.equal(restored.assignments.k.reviewCount, 0);
   assert.deepEqual(ids(getAvailableLessons(restored)), ["v"]);
   assert.throws(() => restoreProgress(subjects, { version: 2, assignments: {} }, START));
+});
+
+test("expanding a previously passed entitlement cap advances to newly available levels", () => {
+  const freeCurriculum = [
+    { id: "k1", type: "kanji", level: 1 },
+    { id: "k2", type: "kanji", level: 2 },
+    { id: "k3", type: "kanji", level: 3 },
+  ];
+  let state = createStudyState(freeCurriculum, START);
+  for (const id of ["k1", "k2", "k3"]) {
+    state = advanceTo(beginLesson(state, id, state.assignments[id].unlockedAt), id, 5);
+  }
+  assert.equal(state.level, 3);
+  assert.equal(getLevelProgress(state).isPassed, true);
+  assert.equal(getLevelProgress(state).isFinalLevel, true);
+
+  const paidCurriculum = [...freeCurriculum, { id: "k4", type: "kanji", level: 4 }];
+  const restored = restoreProgress(paidCurriculum, serializeProgress(state), state.assignments.k3.passedAt);
+  assert.equal(restored.level, 4);
+  assert.deepEqual(ids(getAvailableLessons(restored)), ["k4"]);
+  assert.equal(restored.assignments.k3.passedAt, state.assignments.k3.passedAt);
 });
 
 test("vacation shifts only active review due times, preserving history and burned items", () => {

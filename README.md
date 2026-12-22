@@ -13,4 +13,4 @@ part names and mnemonics were written for this app.
 
 ## Kanji
 
-The separate [Kanji tab](https://kentonepic.github.io/japanese-cram/#kanji) includes a comprehensive 60-level curriculum and independent spaced-repetition progress. See [Kanji data, licenses, and implementation](kanji/README.md) for details.
+The separate [Kanji tab](https://kentonepic.github.io/japanese-cram/#kanji) supports a private offline import from an eligible WaniKani account and a comprehensive independent 60-level curriculum. Both have separate locally saved spaced-repetition progress. See [Kanji data, licenses, and implementation](kanji/README.md) for details.

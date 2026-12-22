@@ -21,6 +21,20 @@ test('meaning prompts handle synonyms, spelling checks, symbols, and verb remind
   assert.equal(evaluateAnswer(kanji('しん', 'heart'), 'meaning', 'mind', ['mind']).result, 'correct');
 });
 
+test('official accepted answer flags and auxiliary meanings take precedence', () => {
+  const subject = {
+    type: 'kanji', readings: ['こう'], acceptedReadings: ['こう'], otherReadings: ['い'],
+    meanings: ['displayed meaning', 'accepted meaning'], acceptedMeanings: ['accepted meaning', 'hidden synonym'],
+    blockedMeanings: ['blocked meaning'],
+  };
+  assert.equal(evaluateAnswer(subject, 'meaning', 'accepted meaning').result, 'correct');
+  assert.equal(evaluateAnswer(subject, 'meaning', 'hidden synonym').result, 'correct');
+  assert.equal(evaluateAnswer(subject, 'meaning', 'displayed meaning').result, 'wrong');
+  assert.equal(evaluateAnswer(subject, 'meaning', 'blocked meaning', ['blocked meaning']).result, 'wrong');
+  assert.equal(evaluateAnswer(subject, 'reading', 'kou').result, 'correct');
+  assert.equal(evaluateAnswer(subject, 'reading', 'い').result, 'retry');
+});
+
 test('complete curriculum has 60 levels, unique subjects, and valid prerequisites', () => {
   const subjects = Array.from({ length: 12 }, (_, index) => JSON.parse(readFileSync(new URL(`data-${String(index + 1).padStart(2, '0')}.json`, import.meta.url), 'utf8'))).flat();
   const count = type => subjects.filter(subject => subject.type === type).length;

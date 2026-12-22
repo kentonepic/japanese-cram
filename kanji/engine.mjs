@@ -48,8 +48,20 @@ function positiveLevel(level) {
   return level;
 }
 
+function subjectIntervals(intervals) {
+  if (
+    !Array.isArray(intervals) || intervals.length !== BURNED + 1 ||
+    intervals[0] !== null || intervals[BURNED] !== null ||
+    Array.from(intervals.slice(1, BURNED)).some(interval => !Number.isSafeInteger(interval) || interval <= 0)
+  ) {
+    throw new TypeError("Subject SRS intervals must define stages 1–8 in milliseconds, with null stages 0 and 9.");
+  }
+  return [...intervals];
+}
+
 // The application may add its own fields, such as characters, accepted
-// answers, audio URLs, and mnemonics. The scheduler only uses these four.
+// answers, audio URLs, and mnemonics. The scheduler uses the subject ID,
+// type, level, prerequisites, and optional subject-specific intervals.
 function normalizeSubjects(input) {
   if (!Array.isArray(input)) {
     throw new TypeError("Expected an array of subjects.");
@@ -73,6 +85,7 @@ function normalizeSubjects(input) {
       id,
       level: positiveLevel(subject.level),
       prerequisites: [...new Set(prerequisites.map(subjectId))],
+      ...(subject.srsIntervals != null ? { srsIntervals: subjectIntervals(subject.srsIntervals) } : {}),
     };
     byId.set(id, normalized);
     return normalized;
@@ -203,7 +216,7 @@ function restoreAssignment(saved, subject, now) {
     startedAt,
     passedAt: savedTimestamp(saved.passedAt) ?? (stage >= GURU ? activityAt : null),
     burnedAt: stage === BURNED ? savedTimestamp(saved.burnedAt) ?? activityAt : null,
-    dueAt: stage === BURNED ? null : savedTimestamp(saved.dueAt) ?? scheduledReview(stage, subject.level, activityAt),
+    dueAt: stage === BURNED ? null : savedTimestamp(saved.dueAt) ?? scheduledReview(stage, subject, activityAt),
     resurrectedAt: savedTimestamp(saved.resurrectedAt),
     lastReviewAt,
     lastMistakeAt: savedTimestamp(saved.lastMistakeAt),
@@ -238,17 +251,20 @@ export function restoreProgress(subjects, saved, now = Date.now()) {
 
 // Returns the interval after entering a stage in milliseconds. A locked,
 // unstarted, or burned subject has no automatically scheduled review.
-export function getStageInterval(stage, level) {
+export function getStageInterval(stage, subjectOrLevel) {
   if (stage === null) return null;
   if (!Number.isInteger(stage) || stage < 0 || stage > BURNED) {
     throw new RangeError(`Invalid SRS stage: ${stage}`);
   }
+  const subject = typeof subjectOrLevel === "object" && subjectOrLevel !== null ? subjectOrLevel : null;
+  const level = subject ? subject.level : subjectOrLevel;
+  if (subject?.srsIntervals != null) return subject.srsIntervals[stage];
   const hours = positiveLevel(level) <= 2 ? ACCELERATED_HOURS : REGULAR_HOURS;
   return hours[stage] === null ? null : hours[stage] * HOUR;
 }
 
-function scheduledReview(stage, level, now) {
-  const interval = getStageInterval(stage, level);
+function scheduledReview(stage, subject, now) {
+  const interval = getStageInterval(stage, subject);
   return interval === null ? null : Math.floor((now + interval) / HOUR) * HOUR;
 }
 
@@ -265,7 +281,7 @@ export function beginLesson(state, id, now = Date.now()) {
     ...assignment,
     stage: 1,
     startedAt,
-    dueAt: scheduledReview(1, subject.level, startedAt),
+    dueAt: scheduledReview(1, subject, startedAt),
   });
 }
 
@@ -345,7 +361,7 @@ export function submitReview(state, id, mistakes, now = Date.now()) {
     stage: nextStage,
     passedAt: firstPass ? reviewedAt : assignment.passedAt,
     burnedAt: nextStage === BURNED ? reviewedAt : assignment.burnedAt,
-    dueAt: scheduledReview(nextStage, subject.level, reviewedAt),
+    dueAt: scheduledReview(nextStage, subject, reviewedAt),
     lastReviewAt: reviewedAt,
     lastMistakeAt: totalMistakes > 0 ? reviewedAt : null,
     reviewCount: assignment.reviewCount + 1,

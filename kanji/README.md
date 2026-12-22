@@ -1,5 +1,15 @@
 # Kanji study
 
+## Official curriculum import
+
+Japanese Cram can download the exact WaniKani curriculum for an authenticated learner via the official API. Enter a [WaniKani personal API access token](https://www.wanikani.com/settings/personal_access_tokens) in the Kanji tab. A read-only token suffices. The app checks account entitlement before fetching the course, with levels 1–3 available to free accounts and levels 1–60 available to eligible paid accounts.
+
+Course text, relationships, lesson ordering, accepted answers and official SRS intervals are privately stored in the device's browser IndexedDB. The token is used only during an import and is never saved, included in exports, or committed to the repository. Paid offline access is limited by the verified subscription period, with periodic revalidation for lifetime membership. Each account has its own locally saved study progress. The application does not submit study results to WaniKani's servers. Official pronunciation recordings play directly from their original sources and may require an internet connection.
+
+Japanese Cram is an unofficial third-party client with an independent interface. See WaniKani's [API reference](https://docs.api.wanikani.com/20170710/#respecting-subscription-restrictions), [branding rules](https://docs.api.wanikani.com/20170710/#branding-rules), and [terms](https://www.wanikani.com/terms). Official subject content is available only through the authenticated course import. The independent dictionary curriculum described below remains available as a separate option.
+
+## Independent curriculum
+
 This independent section of Japanese Cram contains 60 levels, 241 visual components, all 2,136 jōyō kanji, 6,000 kanji-based vocabulary entries, and 60 kana-only vocabulary entries. It has its own browser-local progress, personal notes, review scheduling, and backup format.
 
 The scheduling and progression rules follow the [WaniKani Knowledge Guide](https://knowledge.wanikani.com/wanikani/srs-stages/) and [published API reference](https://docs.api.wanikani.com/20170710/). The curriculum ordering, memory cues, answer handling, and interface are independently implemented. Audio uses the available Japanese speech-synthesis voice on the learner's device.
@@ -36,5 +46,5 @@ The data source archives and intermediate files are regeneration inputs. The `da
 Run the engine and application tests with Node.js.
 
 ```sh
-node --test kanji/engine.test.mjs kanji/app.test.mjs
+node --test kanji/engine.test.mjs kanji/app.test.mjs kanji/official.test.mjs
 ```
